@@ -1,0 +1,49 @@
+ ChatGPT_Conversation_2026-10-09                      10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+11. Can you experiment with Python compilation yourself?
+
+Yes. If you have Python installed, try the following code:
+
+python                                                      6 lines
+
+1 import dis
+
+2
+
+3 def greet():
+
+4       print("Hello, Satya!")
+
+5
+
+6 dis.dis(greet)
+
+This lets you inspect the bytecode for a function.
+You can also inspect compilation directly:
+
+python                                                      4 lines
+
+1 source = "x = 10 + 20"
+2 code_object = compile(source, "<example>", "exec")
+
+ 3
+
+4 print(type(code_object))
+
+The result will identify the object as a Python code object, rather than a native executable.
+The built-in compile() function can compile Python source into a code object that Python can
+execute. It does not, by itself, produce a standalone native machine-code program.
+These examples are optional. You can understand the main concept without running them.
+
+12. Final summary: what should you remember?
+
+  The five key takeaways
+  <row align="start" gap={2}> <icon name="check-circle" color="success" size="lg"/>
+
+     Python is commonly classified as an interpreted language.
+  </row> <row align="start" gap={2}> <icon name="check-circle" color="success" size="lg"/>
+
+Exported from ChatGPT                                 Page 28 of 41
+

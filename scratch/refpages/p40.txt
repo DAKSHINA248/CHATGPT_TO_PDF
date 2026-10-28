@@ -1,0 +1,41 @@
+ ChatGPT_Conversation_2026-10-09                      10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+python                                                4 lines
+
+1 source = "x = 10 + 20"
+2 code_object = compile(source, "<example>", "exec")
+
+ 3
+
+4 print(type(code_object))
+
+The result will identify the object as a Python code object, rather than a native executable.
+The built-in compile() function can compile Python source into a code object that Python can
+execute. It does not, by itself, produce a standalone native machine-code program.
+These examples are optional. You can understand the main concept without running them.
+
+12. Final summary: what should you remember?
+
+  The five key takeaways
+  <row align="start" gap={2}> <icon name="check-circle" color="success" size="lg"/>
+
+     Python is commonly classified as an interpreted language.
+
+  </row> <row align="start" gap={2}> <icon name="check-circle" color="success" size="lg"/>
+     CPython, the most widely used implementation, compiles source code into bytecode.
+
+  </row> <row align="start" gap={2}> <icon name="check-circle" color="success" size="lg"/>
+     The Python runtime executes that bytecode using the Python virtual machine.
+
+  </row> <row align="start" gap={2}> <icon name="check-circle" color="success" size="lg"/>
+     Python bytecode is different from native machine code, and a .pyc file is not normally a
+     standalone executable.
+
+  </row> <row align="start" gap={2}> <icon name="check-circle" color="success" size="lg"/>
+     Some Python implementations and tools use JIT compilation or other techniques to
+     improve performance.
+
+Exported from ChatGPT                                 Page 40 of 41
+

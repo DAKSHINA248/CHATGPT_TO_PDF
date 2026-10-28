@@ -1,0 +1,49 @@
+ ChatGPT_Conversation_2026-10-09  10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+Output: 30
+
+Notice the distinction: Python compiles to bytecode, not normally to a standalone native
+executable.
+
+That's why people commonly call Python an interpreted language even though compilation is part
+of its execution process.
+
+  4. What exactly is bytecode?
+
+Bytecode is an intermediate representation of a program. It is not the original Python source code,
+and it is not the same as native machine code for a processor.
+Think of it as a set of lower-level instructions that the Python runtime knows how to execute.
+For example, your source code might say:
+
+python                            2 lines
+
+1 x=5+3
+2 print(x)
+
+Python's internal bytecode may contain instructions corresponding to operations such as:
+    · Load the values 5 and 3 .
+    · Add the values.
+    · Store the result in x .
+    · Load the value of x .
+    · Call print() .
+
+The actual bytecode instructions depend on the Python version and implementation. You don't need
+to memorize them.
+
+Can you see Python bytecode yourself?
+Yes! You can use Python's built-in dis module.
+
+python                            6 lines
+
+1 import dis
+
+2
+
+3 def add_numbers():
+
+4       return 5 + 3
+
+Exported from ChatGPT             Page 33 of 41
+

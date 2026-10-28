@@ -1,0 +1,119 @@
+## 4. WebRTC versus QUIC: how to benchmark fairly
+
+The comparison must test the same screen source, codec, resolution, input workload, network conditions, and encryption requirements. Otherwise, the results will tell us more about the test setup than about the transports.
+
+### Protocol-level comparison
+
+| Criterion | WebRTC | QUIC |
+|---|---|---|
+| Media model | Established real-time media stack | Build media framing and timing on top |
+| Connectivity | ICE, STUN, and TURN ecosystem | Connection establishment and NAT traversal require a designed solution |
+| Loss behavior | Media-oriented mechanisms can favor fresh frames over delayed ones | Reliable streams can retransmit lost data; datagrams need separate evaluation |
+| Multiplexing | Media and data channels with protocol-specific behavior | Multiple streams with independent delivery, plus datagrams where supported |
+| Network compatibility | Well-established traversal and relay patterns | UDP restrictions can be a challenge |
+| Engineering effort | Lower for standard real-time media features, but .NET integration needs validation | More control, but more transport, congestion and media logic to own |
+| Best initial use | Interactive screen streaming | Custom transport experiments and tightly controlled environments |
+
+Microsoft's .NET documentation describes QUIC's independent-stream behavior as a way to avoid the TCP head-of-line blocking problem, while noting that QUIC adoption is still growing and some network equipment may block it. <Cite refs={["turn115474search0"]}/>
+
+### Benchmark matrix
+
+<box border radius="xl" padding={3} gap={3}>
+  <box gap={1}>
+    <title>Test workload</title>
+    <grid columns={2} gap={2}>
+      <grid-item>
+        <box background="surface-secondary" radius="md" padding={3} gap={1}>
+          <title size="lg">1080p</title>
+          <text size="sm">1920 × 1080</text>
+          <text color="secondary" size="sm">30 FPS target</text>
+        </box>
+      </grid-item>
+      <grid-item>
+        <box background="surface-secondary" radius="md" padding={3} gap={1}>
+          <title size="lg">4K</title>
+          <text size="sm">3840 × 2160</text>
+          <text color="secondary" size="sm">Adaptive frame rate</text>
+        </box>
+      </grid-item>
+    </grid>
+    Include static desktop, rapid window movement, scrolling, text-heavy screens, video playback, multi-monitor layouts, and frequent keyboard/mouse interaction.
+  </box>
+  <divider/>
+  <box gap={1}>
+    <title>Network profiles</title>
+    - Local network baseline
+    - 20–50 ms round-trip latency
+    - 100–150 ms round-trip latency
+    - Controlled packet loss and jitter
+    - Bandwidth-limited connection
+    - UDP blocked or restricted
+    - Direct connection versus relay
+  </box>
+  <divider/>
+  <box gap={1}>
+    <title>Metrics to collect</title>
+    - Input-to-visible-response latency at p50, p95 and p99
+    - Frames per second and frame age
+    - Frame loss, decode errors and freeze duration
+    - Bandwidth in each direction
+    - CPU, GPU, memory and power consumption
+    - Connection establishment and reconnect time
+    - Relay cost per session-hour
+  </box>
+</box>
+
+For a fair comparison, both candidates must use the same encoder settings and equivalent security protections. Run repeated tests on several hardware configurations and network profiles, and record the software versions and configuration alongside every result.
+
+### Decision rule
+
+My starting hypothesis is to prefer WebRTC for the first real-time media prototype, while building the QUIC experiment in parallel.
+
+Choose QUIC for production only if measured improvements justify the additional engineering and operational responsibility. It may still be useful for reliable file transfer or control streams even if WebRTC wins for screen media.
+
+Do not assume one transport must handle every traffic type. The final design can use different channels for time-sensitive video, reliable file transfers, and session control, provided each channel has a clear security and failure model.
+
+## 5. Trust boundaries and threat model
+
+The most sensitive part of the product is the bridge between a remote user's commands and the local Windows desktop.
+
+<box border radius="xl" padding={3} gap={3}>
+  <box background="surface-secondary" radius="lg" padding={3} gap={1}>
+    <title>Boundary A — User and viewer</title>
+    <text size="sm">Viewer process, logged-in user, local credentials and session UI</text>
+    <text color="secondary" size="sm">Threats: stolen tokens, malicious local plugins, compromised viewer</text>
+  </box>
+  <icon name="arrow-down-up" color="secondary" size="lg"/>
+  <box border radius="lg" padding={3} gap={1}>
+    <title>Boundary B — Internet transport</title>
+    <text size="sm">Encrypted peer traffic, relay traffic, session tickets and reconnects</text>
+    <text color="secondary" size="sm">Threats: replay, unauthorized session joining, malformed frames, resource exhaustion</text>
+  </box>
+  <icon name="arrow-down-up" color="secondary" size="lg"/>
+  <box border radius="lg" padding={3} gap={1}>
+    <title>Boundary C — Host service and user session</title>
+    <text size="sm">Windows service, interactive agent, OS APIs and privileged operations</text>
+    <text color="secondary" size="sm">Threats: privilege escalation, session confusion, unsafe IPC, abuse of input or file operations</text>
+  </box>
+  <divider/>
+  <box background="surface-secondary" radius="lg" padding={3} gap={1}>
+    <title>Boundary D — Control plane and tenant data</title>
+    <text size="sm">Identity provider, organization policy, database, secrets and audit records</text>
+    <text color="secondary" size="sm">Threats: cross-tenant access, stolen signing keys, administrator abuse, exposed metadata</text>
+  </box>
+</box>
+
+### Required security controls
+
+- **Device identity:** provision a distinct device credential during authenticated enrollment; support rotation and revocation.
+- **Session authorization:** issue a narrowly scoped authorization grant for a specific user, device, and set of permissions.
+- **Protocol validation:** validate every message type, size, sequence, and state transition before acting on it.
+- **Service-to-agent IPC:** use authenticated local IPC, strict message schemas, and narrowly scoped privileges.
+- **Privilege separation:** keep the capture/UI agent at the least privilege possible; isolate operations requiring elevation.
+- **Tenant isolation:** enforce organization ownership on every API operation and database access path.
+- **File safety:** limit transfer sizes, validate paths, prevent path traversal, and enforce overwrite and destination policies.
+- **Session expiry:** revoke or terminate sessions when authorization expires, a device is revoked, or policy requires termination.
+- **Updates:** sign releases, verify signatures before installation, protect update channels, and provide rollback safeguards.
+- **Audit integrity:** restrict modification and deletion of audit records; define retention and export policies.
+
+Unattended access should be enabled through a deliberate enrollment flow, with clear administrative controls and documented device behavior. A product can support unattended operation without concealing its service, connections, or session activity from the device owner or authorized security administrators.

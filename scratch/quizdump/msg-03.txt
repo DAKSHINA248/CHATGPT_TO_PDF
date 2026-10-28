@@ -1,0 +1,559 @@
+# Architecture blueprint: Commercial remote desktop for Windows using .NET
+
+For your product, I recommend building a **Windows-first remote desktop platform with a native .NET client, a secure unattended-access service, and cloud-assisted connectivity**.
+
+The goal is to compete on responsiveness, reliability, enterprise security compatibility, and ease of deployment—not simply to stream one computer's screen to another.
+
+We'll keep this at the architecture and design stage for now, with no implementation yet.
+
+## 1. High-level architecture
+
+<box border radius="xl" padding={3} gap={2} align="center">
+  <box background="surface-secondary" radius="lg" padding={3} width="100%" align="center" gap={1}>
+    <icon name="monitor" size="2xl"/>
+    <title size="lg">Remote Viewer</title>
+    <text color="secondary" textAlign="center" size="sm">WPF · C# · .NET 10</text>
+    <text textAlign="center" size="sm">Screen rendering, input, clipboard, file transfer, multi-monitor UI</text>
+  </box>
+  <icon name="arrow-down-up" size="xl" color="secondary"/>
+  <box background="surface" border radius="lg" padding={3} width="100%" align="center" gap={1}>
+    <title>Connectivity layer</title>
+    <text textAlign="center" size="sm">Direct encrypted connection when possible · Secure relay fallback</text>
+    <text textAlign="center" size="sm">Connection negotiation, NAT traversal, session recovery</text>
+  </box>
+  <icon name="arrow-down-up" size="xl" color="secondary"/>
+  <box background="surface-secondary" radius="lg" padding={3} width="100%" align="center" gap={1}>
+    <icon name="monitor-check" size="2xl"/>
+    <title size="lg">Remote Host</title>
+    <text color="secondary" textAlign="center" size="sm">Windows Service + Interactive Desktop Agent</text>
+    <text textAlign="center" size="sm">Capture, encoding, authorized input, file operations, clipboard, monitor discovery</text>
+  </box>
+  <divider/>
+  <box background="surface" border radius="lg" padding={3} width="100%" align="center" gap={1}>
+    <icon name="cloud" size="xl"/>
+    <title>Cloud control plane</title>
+    <text textAlign="center" size="sm">ASP.NET Core · Authentication · Device registry · Signaling · Audit · Policy management</text>
+  </box>
+</box>
+
+The architecture has three major planes:
+
+- **Data plane:** screen frames, input events, clipboard payloads, and file contents.
+- **Control plane:** identity, device discovery, connection negotiation, authorization, and session lifecycle.
+- **Management plane:** organization policies, device inventory, updates, audit events, and administrator controls.
+
+Separating these planes is one of the most important early decisions. It lets us scale screen streaming independently of the API that manages devices and users.
+
+## 2. Recommended .NET technology stack
+
+These are the technologies I would shortlist, with a clear separation between components we build and capabilities we integrate.
+
+| Component | Recommended technology | Responsibility |
+|---|---|---|
+| Desktop viewer | WPF + C# | Remote screen and session controls |
+| Host service | .NET Worker Service + Windows Service hosting | Device lifecycle and privileged operations |
+| Interactive desktop agent | WPF or a lightweight native Windows process | User-session interaction and desktop capture |
+| Backend API | ASP.NET Core Web API | Identity, devices, authorization, and administration |
+| Real-time signaling | SignalR | Connection setup and session coordination |
+| Database | PostgreSQL or SQL Server | Organizations, devices, policies, and audit records |
+| Cache / ephemeral state | Redis, when needed | Presence, short-lived connection state, rate limiting |
+| Identity | OpenID Connect / OAuth 2.0 | Enterprise SSO and application authentication |
+| Telemetry | OpenTelemetry | Performance, reliability, and diagnostic traces |
+
+For a new project, **.NET 10 LTS** is a sensible baseline as of October 2026; Microsoft lists support through November 14, 2028. <Cite refs={["turn999989search8","turn999989search9"]}/>
+
+### Important Windows architecture decision
+
+Do not make one Windows service do absolutely everything.
+
+<box border radius="lg" padding={3} gap={2}>
+  <row align="start" gap={3}>
+    <icon name="shield-check" size="xl"/>
+    <box flex="1" gap={1}>
+      **Windows service**
+
+      Runs with a narrowly scoped service identity. Handles device registration, policy enforcement, connection lifecycle, and approved privileged operations.
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align="start" gap={3}>
+    <icon name="monitor" size="xl"/>
+    <box flex="1" gap={1}>
+      **Per-user desktop agent**
+
+      Runs in the interactive Windows session. Handles desktop rendering and capture integration, clipboard interaction, monitor changes, and user-visible session status.
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align="start" gap={3}>
+    <icon name="cloud" size="xl"/>
+    <box flex="1" gap={1}>
+      **Cloud control plane**
+
+      Never needs unrestricted access to the host. It authorizes sessions and exchanges connection metadata rather than processing every screen frame through the API.
+    </box>
+  </row>
+</box>
+
+This separation is important because Windows services and interactive user sessions have different security boundaries. A service should not assume it can interact directly with the logged-in user's desktop.
+
+## 3. Screen capture and rendering
+
+For screen capture, I would evaluate two Windows APIs rather than invent a custom capture mechanism.
+
+<box gap={3}>
+  <row align="start" gap={3}>
+    <AsyncImage query="Windows desktop multiple application windows screenshot productivity desktop" aspectRatio="4:3" maxWidth="120px" src="https://images.openai.com/static-rsc-4/YYzmHQo1KDLKeqb0EFE1lqhfaxCXJwdWDVyA2ACVbE3_6x-nJ-uflhTfY-dNt2uGYE9o5A1mDYOXsmrS2IVbCDeuKRRv9l3eiJrvdjf0sh47jKZPeLt-Rn4QbQ2f2byUxZ2sEY3KO5ZdZHkxXdLjnJ4EDhbzyncttkmpUnySDdBp0XpLQN6f43RH9fEwo5SG?purpose=fullsize"/>
+    <box flex="1" gap={1}>
+      **Option A — Windows Graphics Capture**
+
+      <text color="secondary" size="sm">Good starting point for consent-driven capture</text>
+
+      Uses Windows APIs to capture selected windows or displays. It provides a well-defined capture workflow, including system UI for selecting the content being shared. <Cite refs={["turn999989search0","turn999989search2"]}/>
+    </box>
+  </row>
+  <row align="start" gap={3}>
+    <AsyncImage query="Windows DirectX desktop multi monitor workstation" aspectRatio="4:3" maxWidth="120px" src="https://images.openai.com/static-rsc-4/8OP2ZzihBySVCO5YmTHL2p9Jvlht5C14juy-WtrAwFiQV8pZfFZNg110HkV6M0gl6H1Biun7CiYM-JDdm8zfuqfRZflD_GvVQ21GjNCHW_zHoDRGXcAyeh356GpYUSZqf78yQN5UX9gls7SXqf3D00kDOIFID7eQ_MMQ2DIzU-babKC0IhQMpfOFS-TwJntE?purpose=fullsize"/>
+    <box flex="1" gap={1}>
+      **Option B — Desktop Duplication API**
+
+      <text color="secondary" size="sm">Worth evaluating for high-performance full-desktop capture</text>
+
+      Uses DXGI and Direct3D resources and exposes changed screen regions and cursor metadata that can reduce unnecessary processing. <Cite refs={["turn999989search5","turn999989search1"]}/>
+    </box>
+  </row>
+</box>
+
+My recommendation is to build a capture abstraction so we can switch implementations without rewriting the network protocol or viewer.
+
+For example:
+
+- `IScreenCaptureProvider` — starts and stops capture.
+- `IMonitorDiscovery` — reports monitors, resolutions, and rotation.
+- `IFrameEncoder` — converts frames to an encoded video stream.
+- `IFrameTransport` — sends frames over the active connection.
+- `IRemoteDisplayRenderer` — renders frames in the viewer.
+
+The first milestone should measure real performance on several Windows versions, GPU vendors, mixed-DPI monitors, and high-resolution displays.
+
+## 4. Networking: connecting computers across the internet
+
+This is probably the most important architectural choice after security.
+
+I recommend a **direct-connection-first design with a relay fallback**, rather than routing every video frame through your application API.
+
+<box border radius="xl" padding={3} gap={3} align="center">
+  <box background="surface-secondary" radius="lg" padding={3} width="100%" align="center">
+    **Viewer**
+    <text color="secondary" size="sm">Authenticated client</text>
+  </box>
+  <icon name="arrow-down-up" size="xl" color="secondary"/>
+  <box border radius="lg" padding={3} width="100%" align="center">
+    **Signaling service**
+    <text color="secondary" size="sm">ASP.NET Core + SignalR</text>
+    <text size="sm" textAlign="center">Exchanges session offers, device identity, and connection parameters</text>
+  </box>
+  <icon name="arrow-down-up" size="xl" color="secondary"/>
+  <grid columns={2} gap={2}>
+    <grid-item>
+      <box background="surface" border radius="lg" padding={3} align="center" gap={1}>
+        <icon name="network" size="xl"/>
+        **Direct path**
+        <text size="sm" textAlign="center">Peer-to-peer when reachable</text>
+      </box>
+    </grid-item>
+    <grid-item>
+      <box background="surface" border radius="lg" padding={3} align="center" gap={1}>
+        <icon name="server" size="xl"/>
+        **Relay path**
+        <text size="sm" textAlign="center">Securely relayed traffic</text>
+      </box>
+    </grid-item>
+  </grid>
+  <icon name="arrow-down-up" size="xl" color="secondary"/>
+  <box background="surface-secondary" radius="lg" padding={3} width="100%" align="center">
+    **Remote host**
+    <text color="secondary" size="sm">Registered, authorized Windows device</text>
+  </box>
+</box>
+
+### Transport options
+
+| Approach | Advantages | Trade-offs |
+|---|---|---|
+| WebRTC | Established real-time media and data-channel model; ICE-based connectivity | Native Windows/.NET integration and deployment need careful evaluation |
+| Custom TCP + TLS | Straightforward stream framing and control messages | Head-of-line blocking can hurt interactive video |
+| QUIC | Multiple streams and modern transport features | More protocol and operational complexity; both endpoints must support the chosen stack |
+| WebSocket | Useful for signaling and certain control messages | Usually not my first choice for the primary high-frame-rate video transport |
+
+**My preferred experiment:** evaluate WebRTC for screen media and interactive data, with SignalR used only for signaling and management. Benchmark a QUIC-based alternative if you have a specific reason to own more of the transport layer.
+
+TURN-style relaying should be supported for networks where a direct connection cannot be established. Plan for relay bandwidth costs from the beginning; this can become a major commercial operating expense.
+
+## 5. Security architecture for enterprise customers
+
+Enterprise compatibility needs to be a product feature from day one, not a final testing task.
+
+### Identity and session authorization
+
+Use two separate authorization decisions:
+
+1. Is this user allowed to sign in to your product?
+2. Is this user allowed to control this particular device right now?
+
+A successful login must not automatically grant access to every registered device.
+
+Recommended controls:
+
+- OpenID Connect and enterprise SSO support.
+- MFA and role-based access control.
+- Device enrollment with a unique cryptographic identity.
+- Short-lived session authorization grants.
+- Per-device access policies and organization-level restrictions.
+- Explicit approval for interactive sessions, with a configurable and auditable unattended-access policy.
+- Immediate session termination and device revocation.
+- Signed application updates and code-signing certificates.
+
+For unattended access, enrollment should be a deliberate administrative action. A customer should be able to restrict who can connect, when access is permitted, which features are available, and whether a session requires local approval.
+
+### Encryption and key management
+
+Use established cryptographic protocols and libraries rather than implementing encryption yourself.
+
+- TLS 1.3 for supported client-to-server connections.
+- Authenticated encryption for the media and data transport.
+- Secure device credentials protected by Windows facilities such as DPAPI or TPM-backed keys where available.
+- Credential rotation and revocation.
+- No permanent passwords or reusable connection secrets embedded in the client.
+- Defined key ownership and retention policies.
+
+A relay should forward only traffic authorized for the relevant session. Depending on the transport, encryption may terminate at the relay or remain end-to-end; the protocol and trust model must explicitly define this. Do not claim end-to-end encryption if the relay can decrypt the content.
+
+### Audit and monitoring
+
+Build an auditable event model that records:
+
+- Who initiated a session and which device was targeted.
+- When the session started and ended.
+- Whether approval was required and obtained.
+- Whether file transfer or clipboard synchronization was enabled.
+- Which administrative policies applied.
+- Authentication failures, device revocations, and policy violations.
+
+Avoid collecting the actual contents of clipboard transfers or files in audit logs by default. Record the action and relevant metadata instead, subject to customer policy.
+
+## 6. Component boundaries and project structure
+
+I would use a modular monolith for the initial cloud backend, not dozens of microservices. The real-time data path can scale separately when the need is demonstrated.
+
+A proposed repository layout:
+
+<box border radius="lg" padding={3} gap={1}>
+  <text color="secondary" size="xs">SOLUTION STRUCTURE</text>
+  <text weight="medium"><icon name="folder" inline/> RemoteDesktop.sln</text>
+  <box padding={{left:4}} gap={2}>
+    <box gap={1}>
+      <text weight="medium"><icon name="folder" inline/> src/DesktopViewer</text>
+      <text color="secondary" size="sm">WPF UI, session controls, viewer rendering</text>
+    </box>
+    <box gap={1}>
+      <text weight="medium"><icon name="folder" inline/> src/HostService</text>
+      <text color="secondary" size="sm">Windows service, enrollment, policy enforcement</text>
+    </box>
+    <box gap={1}>
+      <text weight="medium"><icon name="folder" inline/> src/HostAgent</text>
+      <text color="secondary" size="sm">Interactive desktop session and capture</text>
+    </box>
+    <box gap={1}>
+      <text weight="medium"><icon name="folder" inline/> src/RemoteDesktop.Protocol</text>
+      <text color="secondary" size="sm">Versioned messages, framing, shared contracts</text>
+    </box>
+    <box gap={1}>
+      <text weight="medium"><icon name="folder" inline/> src/RemoteDesktop.Application</text>
+      <text color="secondary" size="sm">Session orchestration and business rules</text>
+    </box>
+    <box gap={1}>
+      <text weight="medium"><icon name="folder" inline/> src/RemoteDesktop.Infrastructure</text>
+      <text color="secondary" size="sm">Transport adapters, storage, cryptography integrations</text>
+    </box>
+    <box gap={1}>
+      <text weight="medium"><icon name="folder" inline/> src/RemoteDesktop.Api</text>
+      <text color="secondary" size="sm">ASP.NET Core APIs, identity integration, administration</text>
+    </box>
+    <box gap={1}>
+      <text weight="medium"><icon name="folder" inline/> src/RemoteDesktop.Relay</text>
+      <text color="secondary" size="sm">Session relay and bandwidth management</text>
+    </box>
+    <box gap={1}>
+      <text weight="medium"><icon name="folder" inline/> tests</text>
+      <text color="secondary" size="sm">Unit, protocol, integration, security, and performance tests</text>
+    </box>
+  </box>
+</box>
+
+The `Protocol` project should not depend on WPF, the database, or ASP.NET Core. It should contain versioned message contracts and protocol-level validation. The viewer, host, and relay should consume those contracts through explicit interfaces.
+
+## 7. Feature-specific design
+
+<box gap={3}>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2}>
+      <icon name="monitor" size="xl"/>
+    </box>
+    <box flex="1" gap={1}>
+      **Screen streaming**
+
+      Capture frames, encode using hardware acceleration when available, and adapt frame rate, quality, and resolution to the network. Prioritize responsiveness over transmitting every intermediate frame.
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2}>
+      <icon name="mouse-pointer-2" size="xl"/>
+    </box>
+    <box flex="1" gap={1}>
+      **Keyboard and mouse**
+
+      Use a separately authorized input channel. Validate message types, rate-limit events, and handle coordinate transformations across monitor layouts and DPI settings. Restrict privileged input operations.
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2}>
+      <icon name="files" size="xl"/>
+    </box>
+    <box flex="1" gap={1}>
+      **File transfer**
+
+      Build a resumable transfer protocol with chunking, checksums, quotas, progress reporting, and destination confirmation. Enforce transfer permissions on both endpoints and scan files according to customer policy.
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2}>
+      <icon name="clipboard" size="xl"/>
+    </box>
+    <box flex="1" gap={1}>
+      **Clipboard synchronization**
+
+      Support text first. Add images and other formats later. Make directionality configurable, require appropriate session permissions, and expose a visible clipboard-sharing indicator.
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2}>
+      <icon name="panels-top-left" size="xl"/>
+    </box>
+    <box flex="1" gap={1}>
+      **Multi-monitor support**
+
+      Maintain a monitor topology model with dimensions, scaling, rotation, and monitor identifiers. Let users switch displays and optionally view several monitors together.
+    </box>
+  </row>
+</box>
+
+One important implementation boundary: file transfer, clipboard synchronization, and remote input must not be treated as arbitrary commands arriving from a network connection. Each needs a narrowly defined protocol, explicit authorization, and strict input validation.
+
+## 8. Libraries and integrations to evaluate
+
+These are candidates for a technical proof of concept, not a final dependency list. Verify licensing, supported Windows versions, maintenance activity, and redistribution terms before committing.
+
+<box border radius="lg" padding={3} gap={3}>
+  <box gap={1}>
+    **Desktop UI and Windows integration**
+
+    - <Entity category="software" value="Windows App SDK" disambig="Microsoft Windows desktop application development framework"/> — Windows APIs and modern Windows integration.
+    - <Entity category="software" value="CommunityToolkit.Mvvm" disambig=".NET MVVM library"/> — WPF view models and UI state.
+    - <Entity category="software" value="Vortice.Windows" disambig=".NET DirectX and Windows API bindings"/> — candidate for lower-level DirectX/DXGI integration.
+  </box>
+  <divider color="subtle"/>
+  <box gap={1}>
+    **Networking and real-time communication**
+
+    - <Entity category="software" value="Microsoft.AspNetCore.SignalR" disambig="ASP.NET Core real-time messaging framework"/> — signaling, device status, and session coordination.
+    - <Entity category="software" value="WebRTC" disambig="Real-time communication protocol and implementation ecosystem"/> — evaluate for media and interactive data transport.
+    - <Entity category="software" value="Microsoft.Extensions.Hosting.WindowsServices" disambig=".NET Windows Service hosting integration"/> — host the background service.
+  </box>
+  <divider color="subtle"/>
+  <box gap={1}>
+    **Backend and operational tooling**
+
+    - <Entity category="software" value="Entity Framework Core" disambig=".NET object relational mapper"/> — persistence and database access.
+    - <Entity category="software" value="OpenTelemetry" disambig="Observability instrumentation framework"/> — metrics, traces, and diagnostics.
+    - <Entity category="software" value="Microsoft.Extensions.Http.Resilience" disambig=".NET HTTP resilience library"/> — retries and resilience for appropriate control-plane HTTP requests.
+    - <Entity category="software" value="xUnit" disambig=".NET testing framework"/> — automated tests.
+  </box>
+</box>
+
+The most technically uncertain integration is WebRTC and hardware-accelerated video encoding within a WPF/.NET application. We should prove that integration before committing to it. If a native component is required, isolate it behind a C# interface rather than spreading native interop across the codebase.
+
+## 9. Phased development roadmap
+
+I would build this in eight phases, with measurable exit criteria at each stage.
+
+<box border radius="xl" padding={3} gap={3}>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2} minWidth="48px" align="center">
+      <title size="lg">01</title>
+    </box>
+    <box flex="1" gap={1}>
+      **Architecture and risk validation**
+
+      <badge>Start here</badge>
+
+      Define the protocol, threat model, supported Windows versions, security boundaries, transport candidates, and performance targets.
+
+      <text color="secondary" size="sm">Exit criterion: documented architecture and successful capture/encoding/transport feasibility tests.</text>
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2} minWidth="48px" align="center">
+      <title size="lg">02</title>
+    </box>
+    <box flex="1" gap={1}>
+      **Local screen-sharing prototype**
+
+      Capture one display, encode frames, render them in the viewer, and measure latency and CPU/GPU utilization.
+
+      <text color="secondary" size="sm">Exit criterion: stable, measurable screen streaming on a local network.</text>
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2} minWidth="48px" align="center">
+      <title size="lg">03</title>
+    </box>
+    <box flex="1" gap={1}>
+      **Secure session establishment**
+
+      Implement account authentication, device enrollment, authorization, encrypted sessions, revocation, and audit events.
+
+      <text color="secondary" size="sm">Exit criterion: unauthorized clients cannot establish an interactive session.</text>
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2} minWidth="48px" align="center">
+      <title size="lg">04</title>
+    </box>
+    <box flex="1" gap={1}>
+      **Internet connectivity**
+
+      Add connection negotiation, direct connectivity, relay fallback, reconnect handling, and network-quality adaptation.
+
+      <text color="secondary" size="sm">Exit criterion: reliable sessions between computers on different networks.</text>
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2} minWidth="48px" align="center">
+      <title size="lg">05</title>
+    </box>
+    <box flex="1" gap={1}>
+      **Remote control and productivity**
+
+      Add keyboard/mouse control, monitor switching, clipboard, and controlled file transfer.
+
+      <text color="secondary" size="sm">Exit criterion: each capability is independently permissioned and tested.</text>
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2} minWidth="48px" align="center">
+      <title size="lg">06</title>
+    </box>
+    <box flex="1" gap={1}>
+      **Unattended access and device management**
+
+      Implement explicit device enrollment, administrator-managed access policies, secure service installation, and access revocation.
+
+      <text color="secondary" size="sm">Exit criterion: unattended access is limited to authorized users and enrolled devices.</text>
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2} minWidth="48px" align="center">
+      <title size="lg">07</title>
+    </box>
+    <box flex="1" gap={1}>
+      **Enterprise readiness**
+
+      Add SSO, deployment policies, code signing, centralized audit, diagnostics, update management, and security compatibility testing.
+
+      <text color="secondary" size="sm">Exit criterion: repeatable installation, security review, and managed-enterprise pilot.</text>
+    </box>
+  </row>
+  <divider color="subtle"/>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2} minWidth="48px" align="center">
+      <title size="lg">08</title>
+    </box>
+    <box flex="1" gap={1}>
+      **Production hardening and commercial launch**
+
+      Run load tests, penetration testing, disaster-recovery exercises, billing and licensing workflows, and support diagnostics.
+
+      <text color="secondary" size="sm">Exit criterion: defined service-level objectives, operational monitoring, and a release process.</text>
+    </box>
+  </row>
+</box>
+
+## 10. Non-negotiable performance and reliability tests
+
+Before calling the product competitive, I would measure the following rather than relying on subjective impressions.
+
+| Metric | Initial target to investigate |
+|---|---|
+| Local-network interaction latency | Under 50 ms where hardware and network conditions permit |
+| Internet interaction latency | Under 150 ms on a suitable connection to a nearby region |
+| Viewer frame rate | Target 30 FPS for ordinary desktop work |
+| Session recovery | Reconnect without requiring the user to reinstall or re-enroll the device |
+| CPU/GPU usage | Measure at 1080p and 4K on representative hardware |
+| Security | No unauthenticated interactive sessions; revocation enforced promptly |
+| File transfer | Integrity verification, resumability, and explicit authorization |
+| Compatibility | Documented results across supported Windows builds and common enterprise policies |
+
+These are **engineering targets, not guaranteed outcomes**. Geography, network congestion, display resolution, encoding hardware, and relay routing can change the results substantially.
+
+## 11. Decisions we should settle before coding
+
+There are three choices that will significantly affect the design.
+
+{@body const [deployment,setDeployment] = DIL.useState("cloud")}
+{@body const [media,setMedia] = DIL.useState("webrtc")}
+{@body const [identity,setIdentity] = DIL.useState("both")}
+{@body const [hosting,setHosting] = DIL.useState("azure")}
+<box border radius="xl" padding={4} gap={4}>
+  <text weight="medium">A. Where should the control plane run?</text>
+  <radio-group value={deployment} onChange={setDeployment} direction="col">
+    <radio value="cloud">Cloud-hosted SaaS, managed by us</radio>
+    <radio value="selfhosted">Self-hosted deployment for enterprise customers</radio>
+    <radio value="hybrid">Both cloud-hosted and self-hosted</radio>
+  </radio-group>
+  <divider color="subtle"/>
+  <text weight="medium">B. Which transport should we prototype first?</text>
+  <radio-group value={media} onChange={setMedia} direction="col">
+    <radio value="webrtc">WebRTC with direct connectivity and relay fallback</radio>
+    <radio value="quic">QUIC-based custom transport</radio>
+    <radio value="compare">Benchmark WebRTC and QUIC before deciding</radio>
+  </radio-group>
+  <divider color="subtle"/>
+  <text weight="medium">C. Who will use the product?</text>
+  <radio-group value={identity} onChange={setIdentity} direction="col">
+    <radio value="individual">Individuals and small businesses</radio>
+    <radio value="enterprise">Enterprise IT departments only</radio>
+    <radio value="both">Both individual and enterprise customers</radio>
+  </radio-group>
+  <divider color="subtle"/>
+  <text weight="medium">D. What is your preferred cloud environment?</text>
+  <radio-group value={hosting} onChange={setHosting} direction="col">
+    <radio value="azure">Microsoft Azure</radio>
+    <radio value="other">AWS or another cloud provider</radio>
+    <radio value="agnostic">Cloud-agnostic architecture</radio>
+    <radio value="self">My own Windows/Linux servers</radio>
+  </radio-group>
+  <button block onClick={() => GenUI.issueNewTurn("Refine the pre-implementation architecture for my commercial Windows-only .NET remote desktop product. Control-plane deployment: "+({"cloud":"cloud-hosted SaaS","selfhosted":"self-hosted enterprise deployment","hybrid":"cloud and self-hosted"}[deployment])+". Transport prototype: "+({"webrtc":"WebRTC","quic":"QUIC","compare":"benchmark WebRTC and QUIC"}[media])+". Target customers: "+({"individual":"individuals and small businesses","enterprise":"enterprise IT departments","both":"individuals and enterprise"}[identity])+". Hosting preference: "+({"azure":"Azure","other":"AWS or another provider","agnostic":"cloud-agnostic","self":"own servers"}[hosting])+". Produce the component diagram, recommended libraries, trust boundaries, cost considerations, key technical risks, and architecture decision records. Do not start implementation.")}>Finalize architecture decisions</button>
+</box>
+
+My recommendation is to validate the screen-capture and media pipeline first, while designing the security model in parallel. That is the riskiest technical area, and proving it early will help prevent expensive architectural changes later.

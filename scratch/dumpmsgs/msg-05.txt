@@ -1,0 +1,87 @@
+# Remote Desktop Platform — Architecture Design v1.0
+
+<text color="secondary" size="sm">Product: Commercial Windows remote desktop · Stack: C# / .NET · Deployment: Self-hosted enterprise + Azure-hosted option · Status: Pre-implementation design</text>
+
+Your product should use a **shared remote desktop core with two deployment models**: self-hosted for enterprise customers and Azure-hosted SaaS for individuals and organizations that prefer a managed service.
+
+The key architectural decision is to keep the Windows capture and remote-control engine independent of the cloud provider and transport protocol. That lets you benchmark WebRTC against QUIC without rewriting the desktop application, and lets enterprise customers deploy the control plane on their own infrastructure.
+
+We will not start implementation yet. This blueprint defines the system boundaries, technology choices, risks, costs, and decisions to validate first.
+
+## 1. Product architecture
+
+<box border radius="xl" padding={3} gap={2} align="center">
+  <box border radius="lg" padding={3} width="100%" gap={2}>
+    <title size="lg" textAlign="center">Windows endpoints</title>
+    <grid columns={2} gap={2}>
+      <grid-item>
+        <box background="surface-secondary" radius="md" padding={2} gap={1}>
+          <icon name="monitor" size="xl"/>
+          <text weight="medium">Viewer</text>
+          <text color="secondary" size="xs">WPF · .NET</text>
+          <text size="sm">Display, input, clipboard, file UI</text>
+        </box>
+      </grid-item>
+      <grid-item>
+        <box background="surface-secondary" radius="md" padding={2} gap={1}>
+          <icon name="monitor-check" size="xl"/>
+          <text weight="medium">Host</text>
+          <text color="secondary" size="xs">Windows service + user-session agent</text>
+          <text size="sm">Capture, encoding, authorization, input</text>
+        </box>
+      </grid-item>
+    </grid>
+  </box>
+  <icon name="arrow-down-up" size="xl" color="secondary"/>
+  <box border radius="lg" padding={3} width="100%" gap={2}>
+    <title size="lg" textAlign="center">Transport abstraction</title>
+    <grid columns={2} gap={2}>
+      <grid-item>
+        <box background="surface" border radius="md" padding={2} gap={1} align="center">
+          <icon name="radio-tower" size="lg"/>
+          **WebRTC**
+          <text color="secondary" size="sm" textAlign="center">Media, data channels, ICE/TURN</text>
+        </box>
+      </grid-item>
+      <grid-item>
+        <box background="surface" border radius="md" padding={2} gap={1} align="center">
+          <icon name="network" size="lg"/>
+          **QUIC**
+          <text color="secondary" size="sm" textAlign="center">Multiplexed streams, custom framing</text>
+        </box>
+      </grid-item>
+    </grid>
+    <text color="secondary" size="sm" textAlign="center">Same session API and comparable test workloads</text>
+  </box>
+  <icon name="arrow-down-up" size="xl" color="secondary"/>
+  <box background="surface-secondary" radius="lg" padding={3} width="100%" gap={1}>
+    <title size="lg" textAlign="center">Control plane</title>
+    <text textAlign="center" size="sm">ASP.NET Core API · Identity · Device registry · Policy engine · Session broker · Audit</text>
+    <text color="secondary" textAlign="center" size="sm">SignalR for signaling and presence, not for bulk video streaming</text>
+  </box>
+  <divider/>
+  <grid columns={2} gap={2}>
+    <grid-item>
+      <box border radius="lg" padding={3} gap={1}>
+        <icon name="cloud" size="xl"/>
+        **Azure deployment**
+        <text size="sm">Managed control plane, regional relay capacity, hosted database and monitoring</text>
+      </box>
+    </grid-item>
+    <grid-item>
+      <box border radius="lg" padding={3} gap={1}>
+        <icon name="building-2" size="xl"/>
+        **Self-hosted deployment**
+        <text size="sm">Customer-managed control plane, database, identity integration and relay</text>
+      </box>
+    </grid-item>
+  </grid>
+</box>
+
+### Architectural principle
+
+The desktop engine should not know whether it is connected to Azure or a customer's server. It should depend on interfaces such as `ISessionTransport`, `IDeviceIdentity`, `ISessionAuthorization`, and `IScreenCaptureProvider`.
+
+The deployment profile supplies the configuration and implementation of those interfaces.
+
+This is a practical way to keep the product portable without introducing excessive abstraction into every part of the codebase.

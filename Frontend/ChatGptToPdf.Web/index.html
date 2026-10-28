@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ChatGPT to PDF Converter</title>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    
+    <!-- Styles -->
+    <link rel="stylesheet" href="css/styles.css" />
+    <link rel="stylesheet" href="css/chat-preview.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
+    <link rel="stylesheet" href="css/animations.css" />
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="logo">
+                <i class="fas fa-robot"></i>
+                <span>Chat2PDF</span>
+                <span class="badge">Beta</span>
+            </div>
+            <nav>
+                <a href="index.html" class="active">
+                    <i class="fas fa-plus-circle"></i>
+                    <span>New</span>
+                </a>
+                <a href="history.html">
+                    <i class="fas fa-history"></i>
+                    <span>History</span>
+                </a>
+            </nav>
+            <div class="header-actions">
+                <button class="theme-toggle" onclick="toggleTheme()">
+                    <i class="fas fa-moon"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <div class="converter-section">
+                <!-- Hero Section -->
+                <div class="hero-section">
+                    <h1>Convert ChatGPT Chats to PDF</h1>
+                    <p>Paste your ChatGPT shareable link and get a beautifully formatted PDF</p>
+                </div>
+
+                <!-- Input Section -->
+                <div class="input-section">
+                    <div class="input-card">
+                        <div class="input-header">
+                            <div class="step-indicator">
+                                <span class="step-number">1</span>
+                                <span class="step-label">Enter Shareable Link</span>
+                            </div>
+                            <p class="input-hint">
+                                <i class="fas fa-info-circle"></i>
+                                Get your shareable link from ChatGPT by clicking the share button
+                            </p>
+                        </div>
+
+                        <div class="input-group">
+                            <div class="input-wrapper">
+                                <i class="fas fa-link input-icon"></i>
+                                <input 
+                                    type="url" 
+                                    id="shareableLink" 
+                                    placeholder="https://chat.openai.com/share/..." 
+                                    class="link-input"
+                                    autofocus
+                                />
+                            </div>
+                            <div class="input-wrapper">
+                                <i class="fas fa-file-pdf input-icon"></i>
+                                <input 
+                                    type="text" 
+                                    id="pdfName" 
+                                    placeholder="PDF Name (optional)" 
+                                    class="name-input"
+                                />
+                            </div>
+                        </div>
+
+                        <div class="input-actions">
+                            <button onclick="previewChat()" class="btn btn-secondary" id="previewBtn">
+                                <i class="fas fa-eye"></i> Preview
+                            </button>
+                            <button onclick="generatePDF()" class="btn btn-primary" id="generateBtn">
+                                <i class="fas fa-file-pdf"></i> Generate PDF
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Loading State -->
+                <div id="loadingState" class="loading-state" style="display:none;">
+                    <div class="loading-content">
+                        <div class="spinner"></div>
+                        <h3>Processing Your Conversation</h3>
+                        <p id="loadingStatus">Fetching chat data...</p>
+                        <div class="progress-container">
+                            <div class="progress-bar">
+                                <div class="progress-fill" id="progressFill"></div>
+                            </div>
+                            <span class="progress-text" id="progressText">0%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chat Preview -->
+                <div id="chatPreview" class="chat-preview-container" style="display:none;">
+                    <div class="preview-header">
+                        <h3><i class="fas fa-comments"></i> Chat Preview</h3>
+                        <div class="preview-actions">
+                            <span class="message-count" id="messageCount">0 messages</span>
+                            <button onclick="clearPreview()" class="btn-icon" title="Clear preview">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="chatPreviewContent" class="chat-preview">
+                        <!-- Messages will be rendered here -->
+                    </div>
+                </div>
+
+                <!-- Empty State -->
+                <div id="emptyState" class="empty-state">
+                    <div class="empty-state-content">
+                        <i class="fas fa-comment-dots"></i>
+                        <h3>No Chat Loaded</h3>
+                        <p>Paste a ChatGPT shareable link above to preview and convert</p>
+                        <div class="empty-state-tips">
+                            <div class="tip">
+                                <i class="fas fa-check-circle"></i>
+                                <span>Click "Share" in ChatGPT</span>
+                            </div>
+                            <div class="tip">
+                                <i class="fas fa-check-circle"></i>
+                                <span>Copy the shareable link</span>
+                            </div>
+                            <div class="tip">
+                                <i class="fas fa-check-circle"></i>
+                                <span>Paste it here and click Preview</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Features Section -->
+            <div class="features-section">
+                <div class="feature-card">
+                    <i class="fas fa-bolt"></i>
+                    <h4>Fast & Easy</h4>
+                    <p>Convert in seconds with one click</p>
+                </div>
+                <div class="feature-card">
+                    <i class="fas fa-palette"></i>
+                    <h4>Beautiful Design</h4>
+                    <p>Professionally formatted PDFs</p>
+                </div>
+                <div class="feature-card">
+                    <i class="fas fa-shield-alt"></i>
+                    <h4>Privacy First</h4>
+                    <p>Your data stays secure</p>
+                </div>
+            </div>
+        </main>
+
+        <!-- Toast Notification -->
+        <div id="toast" class="toast" style="display:none;">
+            <div class="toast-content">
+                <i class="toast-icon"></i>
+                <span class="toast-message"></span>
+            </div>
+            <button class="toast-close" onclick="hideToast()">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>&copy; 2026 Chat2PDF. Made with <i class="fas fa-heart" style="color: #ff6b6b;"></i> from <b><i>SATYOLOGY</i></b></p>
+        </footer>
+    </div>
+
+    <!-- Markdown Parser -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <!-- Scripts -->
+    <script src="js/utils/validation.js"></script>
+    <script src="js/utils/chatFormatter.js"></script>
+    <script src="js/utils/fileDownloader.js"></script>
+    <script src="js/api/endpoints.js"></script>
+    <script src="js/api/apiClient.js"></script>
+    <script src="js/components/ChatPreview.js"></script>
+    <script src="js/components/PdfGenerator.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>

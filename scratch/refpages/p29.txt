@@ -1,0 +1,44 @@
+ ChatGPT_Conversation_2026-10-09  10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+     CPython, the most widely used implementation, compiles source code into bytecode.
+
+  </row> <row align="start" gap={2}> <icon name="check-circle" color="success" size="lg"/>
+
+     The Python runtime executes that bytecode using the Python virtual machine.
+
+  </row> <row align="start" gap={2}> <icon name="check-circle" color="success" size="lg"/>
+
+     Python bytecode is different from native machine code, and a .pyc file is not normally a
+     standalone executable.
+
+  </row> <row align="start" gap={2}> <icon name="check-circle" color="success" size="lg"/>
+
+     Some Python implementations and tools use JIT compilation or other techniques to
+     improve performance.
+
+  </row>
+
+The simplest way to answer an interview question is:
+
+      Python is generally considered an interpreted language. In CPython, the source code is first compiled
+      into bytecode, which is then executed by the Python virtual machine. Therefore, Python uses both
+      compilation and interpretation rather than following only one of those approaches.
+
+  Quick knowledge check
+
+{@body const [q1,setQ1] = DIL.useState("")} {@body const [q2,setQ2] = DIL.useState("")} {@body
+const [showAnswers,setShowAnswers] = DIL.useState(false)}
+
+  1. What does CPython normally compile Python source code into first?
+  <radio-group value={q1} onChange={setQ1} direction="col"> <radio value="a">Native
+  machine code executable</radio> <radio value="b">Python bytecode</radio> <radio
+  value="c">A text file containing the output</radio> </radio-group> <divider color="subtle"/>
+  2. Does interpreted Python mean that the CPU directly executes your Python source code?
+  <radio-group value={q2} onChange={setQ2} direction="col"> <radio value="a">Yes, the CPU
+  understands Python source code directly.</radio> <radio value="b">No, the Python runtime
+  executes the code using the underlying computer hardware.</radio> </radio-group> <button
+
+Exported from ChatGPT             Page 29 of 41
+

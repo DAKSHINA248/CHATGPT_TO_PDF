@@ -1,0 +1,47 @@
+ ChatGPT_Conversation_2026-10-09                                10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+3. How Python actually executes your code
+
+Consider this simple Python program:
+
+python                                                                                  5 lines
+
+1 a = 10
+2 b = 20
+3 result = a + b
+
+ 4
+
+5 print(result)
+
+Output:
+
+text                                                                                    1 line
+
+1 30
+
+When you run this program with CPython, several things happen.
+
+<row align="start" gap={3}>
+
+<title size="lg">1</title>
+
+  You write source code
+  File: main.py
+  You write readable instructions using Python syntax, such as a = 10 and
+  print(result) .
+
+</row> <divider color="subtle"/> <row align="start" gap={3}>
+
+  <title size="lg">2</title>
+
+  Python compiles the source into bytecode
+  CPython parses the source code, checks its syntax, and generates Python bytecode--an
+  intermediate set of instructions.
+
+</row> <divider color="subtle"/> <row align="start" gap={3}>
+
+Exported from ChatGPT                                                                   Page 31 of 41
+

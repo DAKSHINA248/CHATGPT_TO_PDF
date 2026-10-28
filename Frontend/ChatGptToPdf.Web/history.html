@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>History - ChatGPT to PDF Converter</title>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    
+    <!-- Styles -->
+    <link rel="stylesheet" href="css/styles.css" />
+    <link rel="stylesheet" href="css/history.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
+    <link rel="stylesheet" href="css/animations.css" />
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="logo">
+                <i class="fas fa-robot"></i>
+                <span>Chat2PDF</span>
+                <span class="badge">Beta</span>
+            </div>
+            <nav>
+                <a href="index.html">
+                    <i class="fas fa-plus-circle"></i>
+                    <span>New</span>
+                </a>
+                <a href="history.html" class="active">
+                    <i class="fas fa-history"></i>
+                    <span>History</span>
+                </a>
+            </nav>
+            <div class="header-actions">
+                <button class="theme-toggle" onclick="toggleTheme()">
+                    <i class="fas fa-moon"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <div class="history-section">
+                <!-- History Header -->
+                <div class="history-header">
+                    <div class="header-left">
+                        <h1><i class="fas fa-history"></i> Conversation History</h1>
+                        <span class="total-count" id="totalCount">0 conversations</span>
+                    </div>
+                    <div class="header-actions">
+                        <div class="search-wrapper">
+                            <i class="fas fa-search"></i>
+                            <input 
+                                type="text" 
+                                id="searchInput" 
+                                placeholder="Search conversations..."
+                                onkeyup="searchConversations()"
+                            />
+                        </div>
+                        <button onclick="refreshHistory()" class="btn btn-secondary">
+                            <i class="fas fa-sync-alt"></i> Refresh
+                        </button>
+                        <button onclick="clearAll()" class="btn btn-danger">
+                            <i class="fas fa-trash"></i> Clear All
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Stats Cards -->
+                <div class="stats-cards">
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: #667eea;">
+                            <i class="fas fa-file-pdf"></i>
+                        </div>
+                        <div class="stat-info">
+                            <span class="stat-label">Total PDFs</span>
+                            <span class="stat-value" id="statTotal">0</span>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: #f093fb;">
+                            <i class="fas fa-comments"></i>
+                        </div>
+                        <div class="stat-info">
+                            <span class="stat-label">Total Messages</span>
+                            <span class="stat-value" id="statMessages">0</span>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: #4facfe;">
+                            <i class="fas fa-calendar-week"></i>
+                        </div>
+                        <div class="stat-info">
+                            <span class="stat-label">This Week</span>
+                            <span class="stat-value" id="statWeek">0</span>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: #43e97b;">
+                            <i class="fas fa-database"></i>
+                        </div>
+                        <div class="stat-info">
+                            <span class="stat-label">Storage Used</span>
+                            <span class="stat-value" id="statStorage">0 MB</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- History List -->
+                <div class="history-list-container">
+                    <div id="historyList" class="history-list">
+                        <!-- Items will be rendered here -->
+                    </div>
+                    <div id="loadingHistory" class="loading-state" style="display:none;">
+                        <div class="spinner-small"></div>
+                        <p>Loading history...</p>
+                    </div>
+                    <div id="emptyHistory" class="empty-state" style="display:none;">
+                        <i class="fas fa-inbox"></i>
+                        <h3>No Conversations Yet</h3>
+                        <p>Start by converting your first ChatGPT conversation</p>
+                        <a href="index.html" class="btn btn-primary">
+                            <i class="fas fa-plus"></i> Create First PDF
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Pagination -->
+                <div class="pagination" id="pagination">
+                    <!-- Pagination controls will be rendered here -->
+                </div>
+            </div>
+        </main>
+
+        <!-- Toast Notification -->
+        <div id="toast" class="toast" style="display:none;">
+            <div class="toast-content">
+                <i class="toast-icon"></i>
+                <span class="toast-message"></span>
+            </div>
+            <button class="toast-close" onclick="hideToast()">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>&copy; 2026 Chat2PDF. Made with <i class="fas fa-heart" style="color: #ff6b6b;"></i> for ChatGPT users</p>
+        </footer>
+    </div>
+
+    <!-- Scripts -->
+    <script src="js/utils/validation.js"></script>
+    <script src="js/utils/fileDownloader.js"></script>
+    <script src="js/api/endpoints.js"></script>
+    <script src="js/api/apiClient.js"></script>
+    <script src="js/history.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+messages: 32
+3->4: lens 2748/7383 embedded=False
+4->5: lens 7383/29659 embedded=True
+5->6: lens 29659/11288 embedded=False
+8->9: lens 4466/5249 embedded=False
+9->10: lens 5249/7347 embedded=False
+10->11: lens 7347/4690 embedded=False
+11->12: lens 4690/32851 embedded=False
+12->13: lens 32851/3092 embedded=False
+17->18: lens 8540/5929 embedded=False
+24->25: lens 3790/5180 embedded=False
+25->26: lens 5180/17746 embedded=True
+26->27: lens 17746/4241 embedded=False
+29->30: lens 42/27849 embedded=False
+30->31: lens 27849/2487 embedded=False

@@ -1,0 +1,73 @@
+## 2. Component boundaries and responsibilities
+
+I recommend eight deployable or independently testable components. Some can share a process in the first release; the separation here defines ownership, not a requirement to create eight microservices.
+
+| Component | Responsibilities | Must not own |
+|---|---|---|
+| `DesktopViewer` | WPF UI, rendering, user controls, session status | Host privileges or long-term device secrets |
+| `HostAgent` | Interactive desktop capture, monitor topology, user-session clipboard integration | Cloud identity administration |
+| `HostService` | Device enrollment, session policy enforcement, service lifecycle | Directly rendering the viewer UI |
+| `SessionCore` | Session state machine, permissions, timeout and disconnect behavior | Transport-specific implementation |
+| `Transport.WebRtc` | WebRTC media/data transport adapter | Product authorization rules |
+| `Transport.Quic` | QUIC connections, stream framing, congestion-related metrics | Device enrollment or billing |
+| `ControlPlane.Api` | Authentication integration, device registry, session broker, policy APIs | Bulk video and file payload processing |
+| `Relay` | Forwarding authorized session traffic, quotas and connection metrics | Decrypting content unless explicitly required by the chosen trust model |
+
+Supporting components should include a database, a secrets/key-management integration, centralized audit storage, update distribution, and an administrative portal.
+
+### Suggested solution layout
+
+```text
+RemoteDesktop.sln
+├── src/
+│   ├── DesktopViewer/
+│   ├── HostAgent/
+│   ├── HostService/
+│   ├── SessionCore/
+│   ├── RemoteDesktop.Contracts/
+│   ├── RemoteDesktop.Security/
+│   ├── Transport.Abstractions/
+│   ├── Transport.WebRtc/
+│   ├── Transport.Quic/
+│   ├── ControlPlane.Api/
+│   ├── ControlPlane.Application/
+│   ├── ControlPlane.Infrastructure/
+│   └── Relay/
+├── tests/
+│   ├── UnitTests/
+│   ├── ProtocolTests/
+│   ├── IntegrationTests/
+│   ├── SecurityTests/
+│   └── PerformanceTests/
+└── deployment/
+    ├── azure/
+    └── self-hosted/
+```
+
+The viewer, host, and cloud API should share versioned contracts, but should not share a database or depend on each other's UI frameworks. In particular, `Transport.Abstractions` should describe operations such as opening a session, sending encoded frames, and exchanging authorized input messages without exposing WebRTC- or QUIC-specific types.
+
+## 3. Recommended libraries and framework choices
+
+The following is the initial shortlist. Each item needs a proof of concept and dependency/license review before becoming a production dependency.
+
+| Area | Candidate | Recommendation |
+|---|---|---|
+| Runtime | <Entity category="software" value=".NET 10" disambig="Microsoft application development platform"/> | Baseline for new components; LTS support runs through November 2028. <Cite refs={["turn115474search2","turn115474search8"]}/> |
+| Desktop UI | WPF, `CommunityToolkit.Mvvm` | Start with WPF for the Windows-only viewer |
+| Windows APIs | Windows Graphics Capture, DXGI/Desktop Duplication, Vortice.Windows | Benchmark capture approaches and interop overhead |
+| WebRTC | <Entity category="software" value="SIPSorcery" disambig="C# SIP and WebRTC library"/> | Candidate for a .NET-native WebRTC prototype; review license and media integration carefully. <Cite refs={["turn115474search1"]}/> |
+| QUIC | `System.Net.Quic` | First-party .NET transport API; Windows support requires Windows 11 or Windows Server 2022 or later. <Cite refs={["turn115474search0"]}/> |
+| Signaling | ASP.NET Core SignalR | Device presence and session negotiation |
+| Database | EF Core + PostgreSQL or SQL Server | Choose one for the first release; PostgreSQL is a reasonable cloud-neutral default |
+| Identity | OpenID Connect/OAuth 2.0 integration | Support enterprise identity providers and MFA |
+| Secrets | Windows DPAPI/TPM where appropriate; Azure Key Vault for hosted secrets | Separate endpoint identity from cloud-service secrets |
+| Telemetry | OpenTelemetry | Consistent logs, metrics, traces and diagnostics |
+| Testing | xUnit + integration and load-test tooling | Automate correctness, security and performance tests |
+
+### Two dependency decisions to flag early
+
+**WebRTC:** SIPSorcery is attractive because it provides a C# implementation of WebRTC-related functionality. However, its media stack, codec integration, and license must be evaluated separately. Its repository identifies a BSD 3-Clause license with an additional restriction, and some media integrations have separate licenses. Do not assume that the project is automatically suitable for your commercial distribution. <Cite refs={["turn115474search1","turn115474search7"]}/>
+
+**QUIC:** `System.Net.Quic` is a strong candidate for an all-.NET prototype, but its supported operating-system baseline matters. If you need to support older Windows versions, that could rule it out for some customers or require a different transport implementation. <Cite refs={["turn115474search0"]}/>
+
+For video encoding, evaluate native Windows hardware-accelerated paths and a separately licensed codec integration. Keep encoding behind an `IFrameEncoder` interface so that codec decisions don't leak into the rest of the product.

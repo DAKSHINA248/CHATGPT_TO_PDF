@@ -1,0 +1,3 @@
+The correct answer is B.
+
+**Explanation:** GRC is the standard security-governance acronym joining governance, risk and compliance disciplines into one program.

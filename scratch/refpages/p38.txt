@@ -1,0 +1,48 @@
+ ChatGPT_Conversation_2026-10-09         10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+This is one reason Python is so useful in AI despite the overhead of ordinary interpreted execution.
+
+9. Is all Python compiled and interpreted in exactly the same
+way?
+
+No. This is an advanced but valuable distinction.
+Python is a language specification, while CPython is its most widely used implementation. Other
+implementations may execute Python code differently.
+
+Implementation         General approach
+
+CPython                Compiles source to bytecode and executes it in its
+PyPy                   runtime.
+Jython
+MicroPython            Uses JIT compilation to accelerate suitable workloads.
+
+                       Implements Python on the Java platform and uses
+                       JVM-related technology.
+
+                       Provides a Python implementation designed for
+                       constrained environments, including microcontrollers.
+
+The exact capabilities and compatibility differ between implementations.
+
+Therefore, saying "Python is interpreted" is a useful beginner-level description, but it does not
+capture every detail of every Python implementation.
+
+10. What happens when your Python code contains an error?
+
+This helps connect compilation to execution.
+Consider:
+
+python                                   2 lines
+
+1 print("Hello")
+2 print("World"
+
+The second line has an unclosed parenthesis. This is a syntax error.
+
+In a typical CPython script, the source is compiled before the script's top-level instructions are
+executed. If compilation fails, the script's earlier print("Hello") generally will not run.
+
+Exported from ChatGPT                    Page 38 of 41
+

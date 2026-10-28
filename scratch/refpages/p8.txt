@@ -1,0 +1,43 @@
+ ChatGPT_Conversation_2026-10-09  10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+1 Hello, World!
+
+But this is invalid:
+
+python                            1 line
+
+1 print("Hello, World!
+
+The second example is missing a closing quotation mark. Python reports a syntax error because the
+instruction is incomplete.
+
+Think of it like writing a sentence in English. If you leave a sentence unfinished, the reader may not
+understand what you intended. Python is stricter: the code must follow its language rules.
+
+You will gradually learn rules for:
+
+    · Variables and data types
+    · Operators and calculations
+    · Conditions and decision-making
+    · Loops and repetition
+    · Functions and reusable instructions
+    · Classes and objects
+    · Modules, packages, and libraries
+    · Error handling
+These are the building blocks of Python programming.
+
+6. What is Python used for in AI?
+
+Since your goal is to learn AI, this is particularly important.
+Python is not itself an AI model. Instead, it is a programming language that lets you work with AI
+algorithms, models, data, and supporting tools.
+Here is how it fits into the AI ecosystem.
+
+  <row align="center" gap={3}>
+
+     <icon name="code-2" size="2xl"/>
+
+Exported from ChatGPT             Page 8 of 41
+

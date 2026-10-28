@@ -1,0 +1,68 @@
+Good question! Let me explain it using your exact example.
+
+**Infrastructure means the extra servers or services your application needs to help your PC and your friend's PC find and connect to each other.**
+
+Your application runs on two computers, but because they are on different Wi-Fi networks, those computers may need some help establishing a connection.
+
+Here are the three options in simple terms.
+
+## The three infrastructure options
+
+<box gap={3}>
+  <box border radius="xl" padding={3} gap={2}>
+    <row align="center" gap={2}>
+      <icon name="laptop" size="xl" />
+      <title size="lg">Option 1: No server at all</title>
+    </row>
+    <badge color="success">Lowest initial cost</badge>
+    You enter your friend's public IP address and port. Your friend configures their router to forward that port to their PC.
+
+    <text color="secondary" size="sm">Example: You connect to `203.0.113.25:5000` (an example address).</text>
+
+    - No Azure subscription.
+    - No server to maintain.
+    - Both networks must allow the connection, and your friend generally needs a reachable public IP.
+    - It can fail if the ISP uses CGNAT or the firewall blocks the connection.
+  </box>
+  <box border radius="xl" padding={3} gap={2}>
+    <row align="center" gap={2}>
+      <icon name="network" size="xl" />
+      <title size="lg">Option 2: Use a STUN service</title>
+    </row>
+    A STUN service helps each computer discover the public-facing network address and port it can use. Your application can then attempt a direct connection.
+
+    - You may be able to use a publicly available STUN service for testing.
+    - Your screen data can still travel directly between your computers.
+    - STUN does not guarantee a connection; some network configurations need a relay.
+  </box>
+  <box border radius="xl" padding={3} gap={2}>
+    <row align="center" gap={2}>
+      <icon name="server" size="xl" />
+      <title size="lg">Option 3: Your own signaling server</title>
+    </row>
+    You run a small service that helps your application and your friend's application exchange connection details.
+
+    - The computers use the service to discover and negotiate with each other.
+    - Screen data can still travel directly between the computers.
+    - You need somewhere to run the service, such as a PC you control or a small server.
+    - It costs more to operate and maintain, but gives you more control.
+  </box>
+</box>
+
+## What is the difference?
+
+| Component | What it does | Carries screen data? |
+|---|---|---|
+| STUN service | Helps discover network addresses | No |
+| Signaling server | Exchanges connection details | Usually no |
+| Relay server | Forwards traffic when direct connection fails | Yes |
+
+## What should you choose?
+
+For your first experiment with your friend, I recommend **Option 1 if you are comfortable configuring port forwarding**. It is the simplest way to test the basic remote desktop functionality without paying for cloud infrastructure.
+
+If you want automatic connections without asking users to configure their routers, Option 2 is a better starting point, but you will generally also need signaling. Later, you can add an optional relay for networks that cannot connect directly.
+
+One security point: even in the no-server option, use strong device authentication, encrypted connections, and explicit host approval. Never expose an unauthenticated remote-control port to the internet.
+
+**In short:** this question is simply asking, *“Do we want our two computers to connect entirely on their own, use an existing helper service, or run a server of our own to help them connect?”*

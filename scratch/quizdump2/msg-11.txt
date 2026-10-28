@@ -1,0 +1,1 @@
+False - cost depends on workload utilization, and committed capacity can easily exceed cloud list prices on bursty workloads.

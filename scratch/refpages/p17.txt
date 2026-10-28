@@ -1,0 +1,41 @@
+ ChatGPT_Conversation_2026-10-09                                10 messages | Oct 09, 2026 · 15:34
+                                                                                    Oct 09, 2026 · 09:58
+          ChatGPT Conversation
+
+   ChatGPT GPT-4o
+
+ The output of this plugin was redacted.
+
+ ChatGPT GPT-4o                                                 Oct 09, 2026 · 09:58
+
+SATYA, this is an excellent question! Understanding whether Python is a compiled language or an
+interpreted language will help you understand not just Python, but also how programming
+languages work internally.
+
+Let's start from the basics and gradually go deeper, using examples, diagrams, and comparisons.
+
+1. First, what do compiled and interpreted mean?
+
+A computer's processor ultimately executes machine instructions. However, humans usually write
+programs in programming languages such as Python, C, C++, or Java.
+The key question is:
+How does the code you write get converted into instructions that a computer can execute?
+There are two traditional approaches.
+
+  A. Compiled languages
+
+A compiler is a program that translates source code into another form, often machine code, before
+that code is executed.
+
+  <icon name="file-code" size="xl"/> Source code
+   Code written by a programmer
+
+<icon name="arrow-down" size="lg" color="secondary"/>
+  <icon name="settings" size="xl"/> Compiler
+   Translates the source code
+
+<icon name="arrow-down" size="lg" color="secondary"/>
+  <icon name="file-cog" size="xl"/> Executable or machine code
+
+Exported from ChatGPT                                           Page 17 of 41
+

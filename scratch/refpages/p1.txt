@@ -1,0 +1,44 @@
+ ChatGPT_Conversation_2026-10-09                             10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+ Conversation Outline                                                                         4 questions
+                                                                                                         1
+         Click any question to jump straight to it
+
+   1 i have an assignment in python can you please help me?
+
+2 Original custom instructions no longer available                                            1
+
+3 let us start from basic and clearly understand things out firstly can you give me a det...  2
+
+4 now can you give me a detailed description on whether python is a compiled language or...   14
+
+ You                                                                                          Oct 08, 2026 · 18:04
+
+i have an assignment in python can you please help me?
+
+ You                                                                                          Oct 08, 2026 · 18:04
+
+Original custom instructions no longer available
+
+ ChatGPT GPT-4o                                                                               Oct 08, 2026 · 18:04
+
+Absolutely, SATYA! 
+
+Send me the Python assignment--you can either:
+
+    · Paste the questions here
+    · Upload the assignment file/image/PDF
+    · Send the questions one by one
+I can help you solve it step-by-step, explain the Python concepts behind each answer, and make
+sure you understand the code rather than just giving you the final answer.
+
+If it's related to your AI learning journey, I can also explain why that Python concept is useful in
+
+AI/ML. 
+
+Send the assignment whenever you're ready.
+
+Exported from ChatGPT                                                                         Page 1 of 41
+

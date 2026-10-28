@@ -1,0 +1,59 @@
+ ChatGPT_Conversation_2026-10-09                            10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+Now consider a different example:
+
+python                                                      5 lines
+
+1 print("Hello")
+
+ 2
+
+3 number = 10 / 0
+
+ 4
+
+5 print("World")
+
+The syntax is valid, so the code can be compiled. But division by zero raises a runtime exception
+when that operation is reached.
+
+Typically, the output begins with:
+
+text                                                        1 line
+
+1 Hello
+
+Then Python reports a ZeroDivisionError , and the later print("World") is not reached.
+
+This demonstrates two different stages:
+    · Syntax error: Python cannot successfully compile the relevant source code.
+    · Runtime error: The program encounters a problem while executing.
+
+Python also has exceptions and errors that can be detected at different points, so not every error
+belongs neatly to only one stage. But this distinction is a very useful starting point.
+
+11. Can you experiment with Python compilation yourself?
+
+Yes. If you have Python installed, try the following code:
+
+python                                                      6 lines
+
+1 import dis
+
+2
+
+3 def greet():
+
+4       print("Hello, Satya!")
+
+5
+
+6 dis.dis(greet)
+
+This lets you inspect the bytecode for a function.
+You can also inspect compilation directly:
+
+Exported from ChatGPT                                       Page 39 of 41
+

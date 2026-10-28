@@ -1,0 +1,40 @@
+ ChatGPT_Conversation_2026-10-09  10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+  block onClick={() => setShowAnswers(true)} disabled={!q1 || !q2}>Check answers</button> {#if
+  showAnswers}
+
+      Question 1: {q1==="b" ? "Correct!" : "The correct answer is Python bytecode."}
+      Question 2: {q2==="b" ? "Correct!" : "The correct answer is No."}
+     The Python runtime itself runs on your computer and uses the CPU to carry out the
+     program's operations.
+
+  <button block variant="outline" onClick={() => {setQ1("");setQ2("");setShowAnswers(false)}}>Try
+  again</button> {/if}
+
+Once these ideas are clear, the next useful Python concept is how Python executes statements,
+evaluates expressions, and stores values in variables. That will connect this theory to the code
+you write every day.
+
+If you want, I can:
+    · Explain how Python executes statements and stores variable values
+    · Describe differences between CPython, PyPy, and other Python implementations
+    · Explain Python's error handling during compilation and runtime
+
+ ChatGPT GPT-4o                   Oct 09, 2026 · 09:58
+
+2. So, is Python compiled or interpreted?
+
+Here is the direct answer:
+Python is commonly described as an interpreted language, but the most widely used Python
+implementation, CPython, uses both compilation and interpretation.
+This is the most important point to understand.
+When you write Python code, CPython typically does not translate the entire program directly into a
+native machine-code executable before running it. Instead, it first compiles the source code into an
+intermediate representation called bytecode, then executes that bytecode using the Python virtual
+machine.
+Let's understand exactly how this works.
+
+Exported from ChatGPT             Page 30 of 41
+

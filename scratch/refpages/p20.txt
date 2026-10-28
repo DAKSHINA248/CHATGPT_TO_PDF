@@ -1,0 +1,35 @@
+ ChatGPT_Conversation_2026-10-09  10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+     You write source code
+     File: main.py
+     You write readable instructions using Python syntax, such as a = 10 and
+     print(result) .
+
+  </row> <divider color="subtle"/> <row align="start" gap={3}>
+     <title size="lg">2</title>
+
+     Python compiles the source into bytecode
+     CPython parses the source code, checks its syntax, and generates Python bytecode--an
+     intermediate set of instructions.
+
+  </row> <divider color="subtle"/> <row align="start" gap={3}>
+     <title size="lg">3</title>
+
+     The Python virtual machine executes the bytecode
+     The CPython runtime processes these instructions, performs operations, and manages
+     objects and variables.
+
+  </row> <divider color="subtle"/> <row align="start" gap={3}>
+     <icon name="check" color="success" size="xl"/>
+
+     Your program produces a result
+     The print() function displays 30 .
+
+  </row>
+
+The complete flow is:
+
+Exported from ChatGPT                                                                      Page 20 of 41
+

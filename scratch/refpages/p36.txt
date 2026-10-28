@@ -1,0 +1,37 @@
+ ChatGPT_Conversation_2026-10-09  10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+  </row> <divider color="subtle"/> <row padding={3} align="start">
+     C
+      Traditional compiled workflow
+
+     Source  compiler  native executable
+
+  </row> <divider color="subtle"/> <row padding={3} align="start">
+     C++
+      Traditional compiled workflow
+
+     Source  compiler  native executable
+
+  </row> <divider color="subtle"/> <row padding={3} align="start">
+     Java
+      Bytecode plus runtime
+
+     Source  bytecode  JVM; often JIT-compiled during execution
+
+  </row>
+
+Let's understand the differences.
+C and C++
+In a typical C or C++ workflow, a compiler translates the source code into native machine code. A
+linker then combines the necessary program components to create an executable.
+You generally compile the program before running that executable.
+Java
+Java normally compiles source code into Java bytecode. The Java Virtual Machine (JVM) executes
+that bytecode, often using a Just-In-Time (JIT) compiler to convert frequently executed parts into
+native machine code.
+Python
+
+Exported from ChatGPT             Page 36 of 41
+

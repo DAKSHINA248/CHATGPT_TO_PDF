@@ -1,0 +1,46 @@
+ ChatGPT_Conversation_2026-10-09                                     10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+         5 print("My name is", name)                                                           3 lines
+         6 print("My age is", age)
+         7 print("My goal is", goal)
+
+Output:
+
+          text
+
+         1 My name is Satya
+         2 My age is 22
+         3 My goal is Learn Artificial Intelligence
+
+The age here is only an example; you can replace it with any value.
+Let's understand the individual parts.
+
+Code                       Meaning
+
+ name = "Satya"            Stores text in a variable named name .
+ age = 22                  Stores a number in a variable named age .
+ goal = "Learn Artificial
+Intelligence"              Stores another piece of text.
+ print()
+                           Displays information on the screen.
+
+Don't worry if the term variable is new to you. We'll explore it in detail in a later lesson.
+
+5. What makes Python different from ordinary English?
+
+Although Python is relatively readable, it has rules called syntax.
+Syntax defines how instructions must be written for Python to understand them.
+For example, this is valid:
+
+python                                                                                         1 line
+
+1 print("Hello, World!")
+
+Output:
+
+text                                                                                           1 line
+
+Exported from ChatGPT                                                                          Page 7 of 41
+

@@ -1,0 +1,46 @@
+ ChatGPT_Conversation_2026-10-09          10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+  <icon name="keyboard" size="xl"/> Step 1: You write Python code
+   Instructions in a .py file
+
+<icon name="arrow-down" size="lg" color="secondary"/>
+
+  <icon name="settings" size="xl"/> Step 2: Python processes the code
+   The Python implementation parses and executes your instructions, commonly using bytecode and
+   a virtual machine.
+
+<icon name="arrow-down" size="lg" color="secondary"/>
+
+  <icon name="cpu" size="xl"/> Step 3: The computer performs the operations
+   Values are assigned and numbers are added.
+
+<icon name="arrow-down" size="lg" color="secondary"/>
+
+  <icon name="check-circle" size="xl" color="success"/> Step 4: You see the result <title
+  size="xl" color="success">300</title>
+
+A small clarification: Python is not always executed in exactly the same way. The commonly used
+CPython implementation compiles source code to bytecode and executes it in its runtime. Other
+Python implementations can work differently.
+
+You don't need to understand the internals yet. For now, remember this:
+
+You write instructions  Python processes and executes them  you get a result.
+
+4. What is a Python program?
+
+A Python program is a set of instructions written in Python to accomplish a task.
+For example, let's create a simple program that introduces you.
+
+python                                                                             7 lines
+
+1 name = "Satya"
+2 age = 22
+3 goal = "Learn Artificial Intelligence"
+
+ 4
+
+Exported from ChatGPT                                                              Page 6 of 41
+

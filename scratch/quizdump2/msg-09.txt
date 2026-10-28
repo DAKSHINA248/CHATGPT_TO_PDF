@@ -1,0 +1,7 @@
+The answer is A. Transport Layer Security sits between the transport and application layers.
+
+| Transport choice | Strength | Watch out for |
+| --- | --- | --- |
+| WebRTC | Media, data channels, ICE/TURN | TURN relay cost |
+| QUIC | Multiplexed streams, custom framing | Kernel support on servers |
+| SignalR | Signaling and presence | Not for bulk video |

@@ -1,0 +1,46 @@
+ ChatGPT_Conversation_2026-10-09  10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+text                                                                                         1 line
+
+1 30
+
+That's your first Python example! The computer follows your instruction and displays the result.
+
+B. High-level language
+A high-level language is designed to be easier for humans to read and write than low-level machine
+instructions.
+For example, consider this Python code:
+
+python                            2 lines
+
+1 name = "Satya"
+2 print(name)
+
+Output:
+
+text                                                                                         1 line
+
+1 Satya
+
+You can understand what the code does just by reading it.
+Underneath, the computer must translate and execute these instructions using processes that
+ultimately work with machine-level operations. Python handles much of that complexity for you.
+
+C. General-purpose language
+Python isn't restricted to one particular task. You can use it for many different kinds of applications.
+
+<row align=start gap={3}> <AsyncImage query="Python programming artificial intelligence
+neural network digital visualization" aspectRatio="4:3" maxWidth="112px"/>
+
+Artificial Intelligence (AI)
+
+Build AI applications that generate text, answer questions, analyze information, and assist
+people.
+
+</row> <divider color="subtle"/> <row align=start gap={3}> <AsyncImage query="machine
+learning data science charts graphs laptop analytics" aspectRatio="4:3" maxWidth="112px"/>
+
+Exported from ChatGPT             Page 3 of 41
+

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>View Conversation - ChatGPT to PDF Converter</title>
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    
+    <!-- Styles -->
+    <link rel="stylesheet" href="css/styles.css" />
+    <link rel="stylesheet" href="css/chat-preview.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
+    <link rel="stylesheet" href="css/animations.css" />
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="logo">
+                <i class="fas fa-robot"></i>
+                <span>Chat2PDF</span>
+                <span class="badge">Beta</span>
+            </div>
+            <nav>
+                <a href="index.html">
+                    <i class="fas fa-plus-circle"></i>
+                    <span>New</span>
+                </a>
+                <a href="history.html">
+                    <i class="fas fa-history"></i>
+                    <span>History</span>
+                </a>
+            </nav>
+            <div class="header-actions">
+                <button class="theme-toggle" onclick="toggleTheme()">
+                    <i class="fas fa-moon"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <div class="converter-section">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                    <div>
+                        <a href="history.html" class="btn btn-secondary" style="margin-bottom: 10px; display: inline-flex; align-items: center; gap: 8px;">
+                            <i class="fas fa-arrow-left"></i> Back to History
+                        </a>
+                        <h1 id="conversationTitle" style="font-size: 1.5rem; margin-top: 5px;">Conversation Details</h1>
+                        <p id="conversationMeta" style="color: var(--text-secondary); font-size: 0.9rem;"></p>
+                    </div>
+                    <div style="display: flex; gap: 10px;">
+                        <button id="downloadBtn" class="btn btn-primary" onclick="downloadCurrentPdf()">
+                            <i class="fas fa-download"></i> Download PDF
+                        </button>
+                    </div>
+                </div>
+
+                <div id="loadingState" class="loading-state" style="display: block;">
+                    <div class="spinner"></div>
+                    <p>Loading conversation...</p>
+                </div>
+
+                <div id="chatContainer" class="chat-preview-container" style="display: none;">
+                    <div id="chatContent" class="chat-preview"></div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Toast Notification -->
+        <div id="toast" class="toast" style="display:none;">
+            <div class="toast-content">
+                <i class="toast-icon"></i>
+                <span class="toast-message"></span>
+            </div>
+            <button class="toast-close" onclick="hideToast()">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>&copy; 2026 Chat2PDF. Made with <i class="fas fa-heart" style="color: #ff6b6b;"></i> for ChatGPT users</p>
+        </footer>
+    </div>
+
+    <!-- Markdown Parser -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <!-- Scripts -->
+    <script src="js/utils/validation.js"></script>
+    <script src="js/utils/chatFormatter.js"></script>
+    <script src="js/utils/fileDownloader.js"></script>
+    <script src="js/api/endpoints.js"></script>
+    <script>
+        let currentId = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const savedTheme = localStorage.getItem('theme') || 'light';
+            document.documentElement.setAttribute('data-theme', savedTheme);
+
+            const urlParams = new URLSearchParams(window.location.search);
+            currentId = urlParams.get('id');
+
+            if (!currentId) {
+                window.location.href = 'history.html';
+                return;
+            }
+
+            loadConversation(currentId);
+        });
+
+        function toggleTheme() {
+            const currentTheme = document.documentElement.getAttribute('data-theme');
+            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-theme', newTheme);
+            localStorage.setItem('theme', newTheme);
+        }
+
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast');
+            toast.querySelector('.toast-message').textContent = message;
+            toast.className = `toast toast-${type}`;
+            toast.style.display = 'flex';
+            setTimeout(() => { toast.style.display = 'none'; }, 4000);
+        }
+
+        function hideToast() {
+            document.getElementById('toast').style.display = 'none';
+        }
+
+        async function loadConversation(id) {
+            try {
+                const response = await fetch(API_ENDPOINTS.GET_CONVERSATION(id));
+                if (!response.ok) throw new Error('Conversation not found');
+
+                const res = await response.json();
+                const data = res.data;
+
+                document.getElementById('conversationTitle').textContent = data.pdfName;
+                document.getElementById('conversationMeta').textContent = 
+                    `${data.totalMessages} messages • Created on ${new Date(data.createdAt).toLocaleString()}`;
+
+                const content = document.getElementById('chatContent');
+                let html = '<div class="message-container">';
+
+                (data.messages || []).forEach(msg => {
+                    const isUser = msg.senderType === 0 || msg.senderType === 'User';
+                    const senderClass = isUser ? 'message-user' : 'message-assistant';
+                    const avatar = isUser ? '👤' : '🤖';
+                    const name = isUser ? 'You' : 'ChatGPT';
+
+                    html += `
+                        <div class="message-bubble ${senderClass}">
+                            <div class="message-header">
+                                <div class="message-avatar">${avatar}</div>
+                                <span class="message-sender">${name}</span>
+                                <span class="message-timestamp">${new Date(msg.timestamp).toLocaleTimeString()}</span>
+                            </div>
+                            <div class="message-content">${formatMessageContent(msg.messageContent)}</div>
+                        </div>
+                    `;
+                });
+
+                html += '</div>';
+                content.innerHTML = html;
+
+                document.getElementById('loadingState').style.display = 'none';
+                document.getElementById('chatContainer').style.display = 'block';
+            } catch (err) {
+                document.getElementById('loadingState').innerHTML = `<p style="color:red;">Error: ${err.message}</p>`;
+            }
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        async function downloadCurrentPdf() {
+            if (!currentId) return;
+            showToast('Downloading PDF...', 'info');
+            try {
+                const response = await fetch(API_ENDPOINTS.DOWNLOAD_PDF(currentId));
+                if (!response.ok) throw new Error('Failed to download PDF');
+                const blob = await response.blob();
+                downloadFile(blob, `Conversation_${currentId}.pdf`);
+                showToast('PDF downloaded successfully!', 'success');
+            } catch (err) {
+                showToast(err.message || 'Download failed', 'error');
+            }
+        }
+    </script>
+</body>
+</html>

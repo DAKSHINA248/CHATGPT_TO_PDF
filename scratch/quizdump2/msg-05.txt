@@ -1,0 +1,3 @@
+The correct answer is True.
+
+**Explanation:** UDP is a connectionless protocol with no ordering or retransmission guarantees.

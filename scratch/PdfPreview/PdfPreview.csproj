@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.Playwright" Version="1.55.0" />
+    <PackageReference Include="HtmlAgilityPack" Version="1.12.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Backend\ChatGptToPdf.API\Services\Helpers\MarkdownTheme.cs" Link="Helpers\MarkdownTheme.cs" />
+    <Compile Include="..\..\Backend\ChatGptToPdf.API\Services\Helpers\ChatGptContentParser.cs" Link="Helpers\ChatGptContentParser.cs" />
+    <Compile Include="..\..\Backend\ChatGptToPdf.API\Services\Helpers\ChatParserHelper.cs" Link="Helpers\ChatParserHelper.cs" />
+    <Compile Include="..\..\Backend\ChatGptToPdf.API\Services\Helpers\PdfImageFetcher.cs" Link="Helpers\PdfImageFetcher.cs" />
+    <Compile Include="..\..\Backend\ChatGptToPdf.API\Services\Helpers\CodeHighlighter.cs" Link="Helpers\CodeHighlighter.cs" />
+    <Compile Include="..\..\Backend\ChatGptToPdf.API\Services\Helpers\PrintIcons.cs" Link="Helpers\PrintIcons.cs" />
+    <Compile Include="..\..\Backend\ChatGptToPdf.API\Services\Helpers\ConversationHtmlRenderer.cs" Link="Helpers\ConversationHtmlRenderer.cs" />
+    <Compile Include="..\..\Backend\ChatGptToPdf.API\Services\Helpers\ConversationDocumentHtml.cs" Link="Helpers\ConversationDocumentHtml.cs" />
+    <Compile Include="..\..\Backend\ChatGptToPdf.API\Services\Helpers\QuizAnswerDetector.cs" Link="Helpers\QuizAnswerDetector.cs" />
+    <Compile Include="..\..\Backend\ChatGptToPdf.API\Services\Implementations\HtmlPdfGeneratorService.cs" Link="Implementations\HtmlPdfGeneratorService.cs" />
+    <Compile Include="..\..\Backend\ChatGptToPdf.API\Services\Rendering\PlaywrightPdfEngine.cs" Link="Rendering\PlaywrightPdfEngine.cs" />
+    <Compile Include="..\..\Backend\ChatGptToPdf.API\Services\Interfaces\IPdfGeneratorService.cs" Link="Interfaces\IPdfGeneratorService.cs" />
+    <Compile Include="..\..\Backend\ChatGptToPdf.API\Models\Enums\SenderType.cs" Link="Models\SenderType.cs" />
+  </ItemGroup>
+
+</Project>

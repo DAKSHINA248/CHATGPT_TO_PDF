@@ -1,0 +1,121 @@
+Yes! Your idea can work, and **you do not need Azure or any cloud deployment to build the first version of your remote desktop application.**
+
+In fact, for your situation, I'd recommend starting with a peer-to-peer architecture. You can build the application in .NET, publish the source code on GitHub, and test remote connections between your computer and your friend's computer without paying for cloud hosting.
+
+There is one important catch: **having your friend's public IP address does not guarantee that you can connect to their computer.** Let's see why.
+
+## 1. Your proposed architecture
+
+<box border radius="xl" padding={3} gap={3} align="center">
+  <box background="surface-secondary" radius="lg" padding={3} width="100%" align="center" gap={1}>
+    <icon name="monitor" size="2xl"/>
+    <title> Your PC — Viewer </title>
+    <text color="secondary" size="sm">.NET WPF application</text>
+    <text textAlign="center" size="sm">Enter your friend's IP address and request a session</text>
+  </box>
+  <icon name="arrow-down-up" size="2xl" color="success"/>
+  <box border radius="lg" padding={3} width="100%" align="center" gap={1}>
+    <icon name="network" size="xl"/>
+    **Direct encrypted connection**
+    <text color="secondary" size="sm">Internet · TCP/TLS or QUIC, depending on the prototype</text>
+    <text textAlign="center" size="sm">No central cloud server required for an established direct connection</text>
+  </box>
+  <icon name="arrow-down-up" size="2xl" color="success"/>
+  <box background="surface-secondary" radius="lg" padding={3} width="100%" align="center" gap={1}>
+    <icon name="monitor-check" size="2xl"/>
+    <title>Friend's PC — Host</title>
+    <text color="secondary" size="sm">.NET Windows service and desktop agent</text>
+    <text textAlign="center" size="sm">Accepts an authenticated, authorized connection</text>
+  </box>
+</box>
+
+In this design, your friend runs the host application, and you run the viewer application. Both computers can connect directly if their network configurations permit it.
+
+## 2. Why an IP address sometimes isn't enough
+
+There are three common situations.
+
+<box gap={3}>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2}>
+      <icon name="check-circle" color="success" size="xl"/>
+    </box>
+    <box flex="1" gap={1}>
+      **Scenario A — Same Wi-Fi or LAN**
+
+      Your friend's private IP might be `192.168.1.25`. If both computers are on the same reachable network, you can connect directly to a listening host application, assuming the firewall allows it.
+      <badge color="success">Simplest to build</badge>
+    </box>
+  </row>
+  <divider/>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2}>
+      <icon name="network" size="xl"/>
+    </box>
+    <box flex="1" gap={1}>
+      **Scenario B — Different networks, public IP available**
+
+      Your friend may have a public IP address, but their router generally uses NAT. You may need a router port-forwarding rule, a Windows Firewall rule, and a reachable listening port. Some ISPs also use carrier-grade NAT, which prevents ordinary inbound port forwarding.
+      <badge color="warning">Network configuration needed</badge>
+    </box>
+  </row>
+  <divider/>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2}>
+      <icon name="shield-alert" size="xl"/>
+    </box>
+    <box flex="1" gap={1}>
+      **Scenario C — Strict corporate network**
+
+      Firewalls may block inbound connections, restrict UDP, or require an approved proxy. A direct IP-based connection may fail even when both computers have internet access.
+      <badge color="warning">May need a relay or VPN</badge>
+    </box>
+  </row>
+</box>
+
+## 3. My recommendation: three development stages
+
+You can build the project without any paid infrastructure initially.
+
+| Stage | Architecture | Cost |
+|---|---|---|
+| 1. Local prototype | Direct connection over LAN | No cloud hosting required |
+| 2. Internet prototype | Direct connection using public IP and explicitly configured router/firewall rules | Potentially free; depends on network access |
+| 3. User-friendly product | Direct connections plus optional relay for networks that cannot connect directly | Relay hosting costs money when introduced |
+
+GitHub is useful for source control, issues, releases, and collaboration. It does not automatically provide the network connectivity service between cloned applications.
+
+### What I would build first
+
+- A WPF viewer and a Windows host application.
+- A host that listens on a configurable port.
+- Authenticated, encrypted connections.
+- A visible approval prompt on your friend's computer for interactive sessions.
+- Screen streaming and remote input.
+- A clear connection status and audit log.
+
+Once that works on a LAN, test internet connectivity. We can add NAT traversal and a relay later, based on what the tests reveal.
+
+**Security note:** never expose an unauthenticated remote-control port directly to the public internet. Use strong device authentication, encrypted communication, explicit authorization, rate limiting, and a way to revoke access.
+
+## 4. One decision before we proceed
+
+{@body const [connection,setConnection] = DIL.useState("both")}
+{@body const [access,setAccess] = DIL.useState("approval")}
+<box border radius="xl" padding={4} gap={4}>
+  <text weight="medium">How should the first version connect?</text>
+  <radio-group value={connection} onChange={setConnection} direction="col">
+    <radio value="lan">LAN only — prove screen streaming and input first</radio>
+    <radio value="internet">Internet direct IP — configure router/firewall where necessary</radio>
+    <radio value="both">LAN first, then direct internet connections</radio>
+  </radio-group>
+  <divider/>
+  <text weight="medium">How should the host authorize access?</text>
+  <radio-group value={access} onChange={setAccess} direction="col">
+    <radio value="approval">Friend must approve each new interactive session</radio>
+    <radio value="unattended">Allow pre-authorized unattended access to enrolled devices</radio>
+  </radio-group>
+  <button block onClick={()=>GenUI.issueNewTurn("Plan the first implementation phase of my .NET remote desktop GitHub project without Azure hosting. Connection strategy: "+({"lan":"LAN-only prototype","internet":"direct internet connection using public IP and explicitly configured network rules","both":"LAN prototype followed by direct internet connectivity"}[connection])+". Host authorization: "+({"approval":"require host approval for every new interactive session","unattended":"support securely enrolled, pre-authorized unattended access"}[access])+". Provide the component design, connection flow, Windows networking requirements, and a step-by-step development plan. Do not start coding yet.")}>Plan the first version</button>
+</box>
+
+My vote is **LAN first, then direct internet connectivity**. You'll validate the difficult screen-capture and remote-input parts before spending time on NAT traversal, relay infrastructure, or cloud deployment.

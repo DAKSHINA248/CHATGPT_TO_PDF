@@ -1,0 +1,55 @@
+ ChatGPT_Conversation_2026-10-09             10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+python                                       6 lines
+
+1 import numpy as np
+
+ 2
+
+3 a = np.array([1, 2, 3])
+4 b = np.array([4, 5, 6])
+
+ 5
+
+6 print(a + b)
+
+Output:
+
+text                                                                                               1 line
+
+1 [5 7 9]
+
+The code you write is Python, but NumPy can perform the array computation using optimized native
+implementations.
+
+This is one reason Python is so useful in AI despite the overhead of ordinary interpreted execution.
+
+9. Is all Python compiled and interpreted in exactly the same
+way?
+
+No. This is an advanced but valuable distinction.
+Python is a language specification, while CPython is its most widely used implementation. Other
+implementations may execute Python code differently.
+
+Implementation             General approach
+
+CPython                    Compiles source to bytecode and executes it in its
+PyPy                       runtime.
+Jython
+MicroPython                Uses JIT compilation to accelerate suitable workloads.
+
+                           Implements Python on the Java platform and uses
+                           JVM-related technology.
+
+                           Provides a Python implementation designed for
+                           constrained environments, including microcontrollers.
+
+The exact capabilities and compatibility differ between implementations.
+
+Therefore, saying "Python is interpreted" is a useful beginner-level description, but it does not
+capture every detail of every Python implementation.
+
+Exported from ChatGPT                        Page 26 of 41
+

@@ -1,0 +1,42 @@
+ ChatGPT_Conversation_2026-10-09  10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+      A form the target computer can execute
+
+  <icon name="arrow-down" size="lg" color="secondary"/>
+
+     <icon name="cpu" size="xl" color="success"/> Program runs
+
+For example, C is commonly compiled into a native executable before you run the program.
+The important idea is that a separate compilation step produces executable code before the
+program runs.
+Compilation can also produce other things, such as object files or bytecode, so machine code is not
+the only possible compilation output.
+
+  B. Interpreted languages
+
+An interpreter is a program that executes instructions represented in a programming language or an
+intermediate form of that language.
+In a traditional interpretation model, the interpreter processes the program and carries out its
+operations as the program runs.
+
+     <icon name="file-code" size="xl"/> Source code
+
+  <icon name="arrow-down" size="lg" color="secondary"/>
+
+     <icon name="terminal" size="xl"/> Interpreter
+      Processes and executes the program
+
+  <icon name="arrow-down" size="lg" color="secondary"/>
+
+     <icon name="monitor" size="xl" color="success"/> Result
+      Output or other program behavior
+
+In this traditional model, there does not need to be a separately generated native executable that
+you create before running the program.
+A language being interpreted does not mean that the computer understands the source code
+directly. An interpreter is itself software running on the computer.
+
+Exported from ChatGPT             Page 18 of 41
+

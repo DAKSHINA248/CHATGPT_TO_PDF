@@ -1,0 +1,42 @@
+ ChatGPT_Conversation_2026-10-09  10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+  </row>
+
+The simplest way to answer an interview question is:
+
+      Python is generally considered an interpreted language. In CPython, the source code is first compiled
+      into bytecode, which is then executed by the Python virtual machine. Therefore, Python uses both
+      compilation and interpretation rather than following only one of those approaches.
+
+  Quick knowledge check
+
+{@body const [q1,setQ1] = DIL.useState("")} {@body const [q2,setQ2] = DIL.useState("")} {@body
+const [showAnswers,setShowAnswers] = DIL.useState(false)}
+
+  1. What does CPython normally compile Python source code into first?
+  <radio-group value={q1} onChange={setQ1} direction="col"> <radio value="a">Native
+  machine code executable</radio> <radio value="b">Python bytecode</radio> <radio
+  value="c">A text file containing the output</radio> </radio-group> <divider color="subtle"/>
+  2. Does interpreted Python mean that the CPU directly executes your Python source code?
+  <radio-group value={q2} onChange={setQ2} direction="col"> <radio value="a">Yes, the CPU
+  understands Python source code directly.</radio> <radio value="b">No, the Python runtime
+  executes the code using the underlying computer hardware.</radio> </radio-group> <button
+  block onClick={() => setShowAnswers(true)} disabled={!q1 || !q2}>Check answers</button> {#if
+  showAnswers}
+
+      Question 1: {q1==="b" ? "Correct!" : "The correct answer is Python bytecode."}
+      Question 2: {q2==="b" ? "Correct!" : "The correct answer is No."}
+     The Python runtime itself runs on your computer and uses the CPU to carry out the
+     program's operations.
+
+  <button block variant="outline" onClick={() => {setQ1("");setQ2("");setShowAnswers(false)}}>Try
+  again</button> {/if}
+
+Once these ideas are clear, the next useful Python concept is how Python executes statements,
+evaluates expressions, and stores values in variables. That will connect this theory to the code
+you write every day.
+
+Exported from ChatGPT             Page 41 of 41
+

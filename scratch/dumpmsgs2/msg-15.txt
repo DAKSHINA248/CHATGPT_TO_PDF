@@ -1,0 +1,320 @@
+# Architecture plan: Direct TCP remote desktop
+
+We'll design the first version around **C#/.NET, Windows, direct TCP connections, and no cloud infrastructure**. The viewer connects to your friend's host using their public IP address and a configured port.
+
+The first milestone is a secure, working connection between two PCs on different networks. Screen streaming, mouse and keyboard control, and file transfer can then be added in stages.
+
+One important limitation to keep in mind: TCP is a good starting point for connection setup and an initial prototype, but packet loss can cause delays in real-time screen streaming because TCP delivers data in order. We should measure that before committing to TCP for the final media transport.
+
+## 1. Overall architecture
+
+<box border radius="xl" padding={3} gap={3} align="center">
+  <box background="surface-secondary" radius="lg" padding={3} width="100%" gap={1} align="center">
+    <icon name="monitor" size="xl" />
+    **Viewer application — your PC**
+    <text color="secondary" size="sm">WPF · connection UI · remote display · input controls</text>
+  </box>
+  <icon name="arrow-down-up" size="xl" color="secondary" />
+  <box border radius="lg" padding={3} width="100%" gap={1} align="center">
+    <icon name="shield-check" size="xl" />
+    **Secure TCP session**
+    <text color="secondary" size="sm">TLS encryption · authentication · session permissions</text>
+  </box>
+  <icon name="arrow-down-up" size="xl" color="secondary" />
+  <box background="surface-secondary" radius="lg" padding={3} width="100%" gap={1} align="center">
+    <icon name="router" size="xl" />
+    **Friend's router**
+    <text color="secondary" size="sm">Port forwarding → designated host PC and port</text>
+  </box>
+  <icon name="arrow-down-up" size="xl" color="secondary" />
+  <box border radius="lg" padding={3} width="100%" gap={1} align="center">
+    <icon name="monitor-check" size="xl" />
+    **Host application — friend's PC**
+    <text color="secondary" size="sm">Connection listener · approval UI · capture · input handler</text>
+  </box>
+</box>
+
+No cloud server is required in this flow. However, direct connectivity depends on the host having a reachable public IP address and the router/firewall allowing the incoming connection.
+
+## 2. Connection establishment, step by step
+
+<list connector="solid" marker="number" gap={2}>
+  <list-item>**Start the host.** Your friend opens the host application. It listens on a configured TCP port and displays its connection status.</list-item>
+  <list-item>**Configure the router.** Your friend forwards that external port to the host PC's local IP and listening port. A DHCP reservation helps prevent the local IP from changing.</list-item>
+  <list-item>**Enter connection details.** You enter the friend's public IP address and port in your viewer.</list-item>
+  <list-item>**Establish TLS.** The applications negotiate an encrypted connection and validate the host's identity. A self-signed certificate can work for a prototype if its fingerprint is securely verified; blindly accepting certificates is unsafe.</list-item>
+  <list-item>**Authenticate and request a session.** The viewer proves it is an authorized device or user. The host shows the requested permissions and asks your friend to approve.</list-item>
+  <list-item>**Start permitted features.** Only after approval does the host start sending screen data and accept the authorized input commands.</list-item>
+</list>
+
+Connection states should be explicit: `Disconnected → Connecting → Secure Connection → Authenticating → Awaiting Approval → Connected → Disconnected`.
+
+A connection that is encrypted is not automatically trusted. TLS protects traffic in transit; authentication and authorization determine who is allowed to control the computer.
+
+## 3. Authentication and encryption
+
+We should treat these as three separate security layers.
+
+<box gap={2}>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2}>
+      <icon name="fingerprint" size="xl" />
+    </box>
+    <box flex="1" gap={1}>
+      **Layer 1 — Device identity**
+
+      Each enrolled viewer device receives its own cryptographic identity. The host can recognize authorized devices, and the owner can revoke a device if it is lost or no longer trusted.
+    </box>
+  </row>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2}>
+      <icon name="lock-keyhole" size="xl" />
+    </box>
+    <box flex="1" gap={1}>
+      **Layer 2 — Encrypted channel**
+
+      Use TLS through .NET's `SslStream`. The viewer must validate the host certificate or a previously trusted certificate fingerprint; it must not blindly accept an unknown certificate. TLS protects the stream against interception and tampering. <Cite refs={["turn291846search0"]}/>
+    </box>
+  </row>
+  <row align="start" gap={3}>
+    <box background="surface-secondary" radius="lg" padding={2}>
+      <icon name="shield-check" size="xl" />
+    </box>
+    <box flex="1" gap={1}>
+      **Layer 3 — Session authorization**
+
+      Even an authenticated device does not automatically get remote control. The host decides whether the viewer can see the screen, control the mouse and keyboard, transfer files, or access the clipboard.
+    </box>
+  </row>
+</box>
+
+### Recommended first-version authentication flow
+
+1. The host creates or installs its device identity during setup.
+2. The viewer and host establish a TLS connection.
+3. The viewer proves its identity using a securely enrolled device credential.
+4. The host verifies the credential, its revocation status, and the requested permissions.
+5. The host displays an approval dialog to the local user.
+6. The host creates a session with a unique ID and limited permissions.
+7. Disconnecting or revoking the session invalidates its authorization.
+
+For the first prototype, we can use a one-time enrollment code to pair the two devices, then establish persistent device trust. The code should expire quickly and be protected against repeated guessing. Do not use a permanent shared password as the only security control.
+
+## 4. Host approval and unattended access
+
+For the first version, use **approval for every interactive session**.
+
+<box border radius="lg" padding={3} gap={2}>
+  <text weight="medium">Illustrative host approval dialog</text>
+  <divider color="subtle" />
+  <row align="center" gap={2}>
+    <icon name="monitor" size="lg" />
+    <box flex="1" gap={1}>
+      **Incoming remote session**
+      <text color="secondary" size="sm">Device: Friend's Viewer PC</text>
+    </box>
+    <badge>Pending</badge>
+  </row>
+  <text color="secondary" size="sm">Requested permissions</text>
+  <checkbox defaultChecked={true} disabled={true}>View screen</checkbox>
+  <checkbox defaultChecked={true} disabled={true}>Control mouse and keyboard</checkbox>
+  <checkbox defaultChecked={false} disabled={true}>Transfer files</checkbox>
+  <checkbox defaultChecked={false} disabled={true}>Synchronize clipboard</checkbox>
+  <text color="secondary" size="xs">Illustration only — the actual application will let the host choose permissions.</text>
+</box>
+
+The real application should allow the host to approve or reject the request and disconnect the viewer at any time. Approval must be enforced by the host, not merely by hiding controls in the viewer UI.
+
+Later, we can add unattended access as an explicit opt-in feature with device enrollment, narrowly scoped permissions, revocation, and audit records. The application should remain visible and manageable rather than hiding its remote-access activity.
+
+## 5. Port forwarding and firewall configuration
+
+The host listens on a TCP port, for example `5000`. That is only an example; the final port should be configurable.
+
+<CodeBlock language="text">
+Viewer PC
+    |
+    | Connect to friend's public IP : external port
+    v
+Friend's router
+    |
+    | Port-forward rule
+    | External TCP port -> Host PC local IP : host port
+    v
+Host PC
+    |
+    | Windows Firewall allows the intended inbound connection
+    v
+Host application TCP listener
+</CodeBlock>
+
+Your friend will typically need to:
+
+1. Find the host PC's local IPv4 address.
+2. Reserve that address in the router's DHCP settings.
+3. Configure a TCP port-forwarding rule.
+4. Create a narrowly scoped Windows Firewall rule for the host application or chosen port.
+5. Check that the ISP provides a reachable public IP address.
+6. Share the public IP and port with you through a trusted channel.
+
+**Important:** if the router's WAN address is behind CGNAT, ordinary port forwarding on your friend's router may not work. A firewall, double NAT, ISP policy, or corporate network can also block inbound connections. We cannot guarantee direct internet connectivity on every network.
+
+We should not expose the listener until authentication and TLS are implemented and tested. Ideally, the host should be able to disable remote listening entirely when remote access is not needed.
+
+## 6. How screen streaming will work
+
+The host captures the friend's desktop, compresses the captured frames, and sends them to your viewer over the encrypted TCP connection.
+
+<CodeBlock language="mermaid">
+flowchart TD
+    A["Friend's desktop"] --> B["Screen capture"]
+    B --> C["Frame processing"]
+    C --> D["Video encoding / compression"]
+    D --> E["TLS + TCP framing"]
+    E --> F["Internet"]
+    F --> G["Viewer receives frames"]
+    G --> H["Decode and render"]
+</CodeBlock>
+
+### Recommended screen-capture approach
+
+Windows provides two relevant APIs:
+
+- **DXGI Desktop Duplication:** designed for frame-by-frame desktop capture and supports optimizations based on changed and moved screen regions. <Cite refs={["turn357176search0"]}/>
+- **Windows Graphics Capture:** provides a Windows API for capturing displays or application windows, with system UI for choosing what to capture. <Cite refs={["turn357176search2"]}/>
+
+We should test both for our intended Windows versions and decide which is best for the host.
+
+### Capture and encoding pipeline
+
+1. Capture the selected display.
+2. Detect changes and avoid processing unchanged content unnecessarily.
+3. Encode frames using an appropriate codec, with hardware acceleration where available.
+4. Package the encoded data into bounded, versioned protocol messages.
+5. Send the messages through TLS over TCP.
+6. Decode and display them in the viewer.
+
+For a quick proof of concept, JPEG-compressed frames are easier to implement. For a smoother product, evaluate hardware-accelerated H.264 and adaptive quality. Sending raw, uncompressed full-screen frames continuously would consume too much bandwidth.
+
+**TCP-specific design decision:** screen frames must have explicit message boundaries, lengths, types, and sequence information. TCP is a byte stream, not a message protocol. Also, old queued video frames should not accumulate indefinitely when bandwidth is insufficient. The sender should adapt quality and frame rate, and prioritize responsive control messages where the protocol permits. .NET's `TcpClient` and `NetworkStream` provide the underlying connection and stream abstractions. <Cite refs={["turn357176search3"]}/>
+
+## 7. How mouse and keyboard control will work
+
+Your viewer receives input locally and sends authorized input commands to the host.
+
+<CodeBlock language="mermaid">
+flowchart LR
+    A["Mouse / keyboard"] --> B["Viewer input handler"]
+    B --> C["Input protocol messages"]
+    C --> D["Encrypted TCP"]
+    D --> E["Host authorization checks"]
+    E --> F["Windows input handler"]
+    F --> G["Friend's desktop"]
+</CodeBlock>
+
+For example, moving the mouse could send a command containing the event type, monitor identifier, and normalized coordinates. A click would include the button and action; keyboard events would include the key and press/release state.
+
+The host must validate every command before acting on it. In particular:
+
+- Reject input unless the session is approved and control permission is granted.
+- Validate coordinates against the active display dimensions.
+- Reject malformed, oversized, or out-of-order protocol messages where ordering matters.
+- Rate-limit input and disconnect abusive or invalid sessions.
+- Release any held keys or mouse buttons when the session disconnects, to avoid leaving the host in a stuck-input state.
+
+The viewer should also translate its displayed image coordinates back into the host's actual screen coordinates, accounting for scaling, resolution changes, and multiple monitors.
+
+## 8. Keep the protocol organized
+
+I recommend a single authenticated TLS connection for the first prototype, with a structured protocol separating control messages from media and bulk data.
+
+| Message category | Examples | Permission |
+|---|---|---|
+| Session control | Hello, authentication, approval, disconnect | Session protocol |
+| Screen | Display information, encoded frames | View screen |
+| Input | Mouse move, click, keyboard events | Control input |
+| Clipboard | Text or clipboard metadata | Clipboard access |
+| File transfer | Transfer start, chunks, completion | File transfer |
+
+Every message should have a protocol version, type, bounded payload length, and session context. File transfers need independent size limits, safe destination handling, and integrity verification.
+
+For the initial milestone, implement only connection establishment, authentication, approval, and screen viewing. Add remote input after the screen stream is stable; add file transfer and clipboard sync later.
+
+## 9. Proposed solution structure
+
+Keep the application modular so that we can improve the transport later without rewriting the entire product.
+
+<box border radius="lg" padding={3} gap={2}>
+  <row align="start" gap={2}>
+    <icon name="monitor" size="lg" />
+    <box flex="1" gap={1}>
+      **DesktopViewer**
+      <text color="secondary" size="sm">WPF interface, connection settings, remote display, input mapping and session controls.</text>
+    </box>
+  </row>
+  <divider color="subtle" />
+  <row align="start" gap={2}>
+    <icon name="monitor-check" size="lg" />
+    <box flex="1" gap={1}>
+      **HostAgent**
+      <text color="secondary" size="sm">Host approval UI, screen capture, input handling and session lifecycle.</text>
+    </box>
+  </row>
+  <divider color="subtle" />
+  <row align="start" gap={2}>
+    <icon name="network" size="lg" />
+    <box flex="1" gap={1}>
+      **SessionCore**
+      <text color="secondary" size="sm">Connection states, authentication flow, permission checks, reconnection and session coordination.</text>
+    </box>
+  </row>
+  <divider color="subtle" />
+  <row align="start" gap={2}>
+    <icon name="shield-check" size="lg" />
+    <box flex="1" gap={1}>
+      **Security and Contracts**
+      <text color="secondary" size="sm">TLS configuration, device identity, protocol definitions, message validation and authorization rules.</text>
+    </box>
+  </row>
+  <divider color="subtle" />
+  <row align="start" gap={2}>
+    <icon name="activity" size="lg" />
+    <box flex="1" gap={1}>
+      **Diagnostics and Tests**
+      <text color="secondary" size="sm">Connection diagnostics, structured audit events, protocol tests and performance benchmarks.</text>
+    </box>
+  </row>
+</box>
+
+We can initially keep the host in a normal interactive Windows application. When we implement unattended access, we should evaluate a separate Windows Service and per-user interactive agent, because Windows services and user desktop sessions have different security and interaction boundaries.
+
+## 10. Development milestones
+
+<list marker="number" gap={2}>
+  <list-item>**Milestone 1 — Local connection:** two instances connect over a local network; validate TCP framing, TLS and connection state.</list-item>
+  <list-item>**Milestone 2 — Authentication and approval:** pair the devices, reject untrusted clients, implement host approval and permission checks.</list-item>
+  <list-item>**Milestone 3 — Screen viewing:** capture one monitor, encode frames and render them remotely.</list-item>
+  <list-item>**Milestone 4 — Internet connection:** configure port forwarding and Windows Firewall, then test between your two Wi-Fi networks.</list-item>
+  <list-item>**Milestone 5 — Remote input:** add mouse and keyboard controls with strict host-side authorization.</list-item>
+  <list-item>**Milestone 6 — Performance and additional features:** multi-monitor, clipboard, file transfer, reconnect handling and TCP performance evaluation.</list-item>
+</list>
+
+Before public internet testing, the first two milestones need security tests—not just successful connection tests. A publicly reachable remote-control port must never permit control merely because someone knows the IP address and port.
+
+## 11. Decisions we have established
+
+| Decision | Current direction |
+|---|---|
+| Platform | Windows only |
+| Language/framework | C# / .NET 10 LTS |
+| Network | Direct TCP initially |
+| Cloud/server | None required for the initial direct connection |
+| Host approval | Required for every interactive session |
+| Encryption | TLS with proper peer identity validation |
+| Screen capture | Benchmark Windows capture APIs |
+| Media encoding | Compare JPEG prototype with hardware-accelerated video encoding |
+| NAT traversal and relay | Not included in the first direct-connection prototype |
+
+.NET 10 is currently an LTS release supported through November 2028. <Cite refs={["turn291846search3"]}/>
+
+**My recommendation:** the next architecture decision should be how the two devices establish trust for the very first connection. Since we have no server, we cannot depend on a central account system to pair them. We should design a secure, short-lived pairing process before designing the detailed wire protocol or writing code.

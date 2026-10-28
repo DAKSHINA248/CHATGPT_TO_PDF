@@ -1,0 +1,37 @@
+ ChatGPT_Conversation_2026-10-09                       10 messages | Oct 09, 2026 · 15:34
+
+          ChatGPT Conversation
+
+  Python source code ( .py )
+<icon name="arrow-down" color="secondary" size="lg"/>
+
+  Compiler
+   Source code  bytecode
+<icon name="arrow-down" color="secondary" size="lg"/>
+  Python bytecode
+<icon name="arrow-down" color="secondary" size="lg"/>
+  Python virtual machine
+   Executes the bytecode
+<icon name="arrow-down" color="secondary" size="lg"/>
+  Output: 30
+
+Notice the distinction: Python compiles to bytecode, not normally to a standalone native
+executable.
+
+That's why people commonly call Python an interpreted language even though compilation is part
+of its execution process.
+
+  4. What exactly is bytecode?
+
+Bytecode is an intermediate representation of a program. It is not the original Python source code,
+and it is not the same as native machine code for a processor.
+Think of it as a set of lower-level instructions that the Python runtime knows how to execute.
+For example, your source code might say:
+
+python                                                 2 lines
+
+1 x=5+3
+2 print(x)
+
+Exported from ChatGPT                                  Page 21 of 41
+
