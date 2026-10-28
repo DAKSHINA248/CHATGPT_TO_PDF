@@ -1,5 +1,0 @@
-at 986316: t. This blueprint defines the system boundaries, technology choices, risks, costs, and decisions to validate first.\",\"1. Product architecture\",\"Windows endpoints\",\"Viewer\",\"WPF · .NET\",\"Disp
-
-at 1010878: his blueprint defines the system boundaries, technology choices, risks, costs, and decisions to validate first.\ | \ | ## 1. Product architecture\ | \ | \u003cbox border radius=\\\"xl\\\" padding={3} gap=
-
-at 1113556: his blueprint defines the system boundaries, technology choices, risks, costs, and decisions to validate first.\ | \ | ## 1. Product architecture\ | \ | \u003cbox border radius=\\\"xl\\\" padding={3} gap=

@@ -1,1 +1,0 @@
-Option C is correct. HTTPS is negotiated as TLS wrapped inside TCP and therefore listens on port 443; the other numbers belong to FTP, HTTP and a common proxy alternative, and they are insecure for web traffic.

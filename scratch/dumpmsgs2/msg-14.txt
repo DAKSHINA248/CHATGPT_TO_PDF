@@ -1,1 +1,0 @@
-For my no-cloud Windows C#/.NET remote desktop application, use TCP as the initial transport. Continue architectural planning only, no implementation code yet. Explain connection establishment, secure authentication and encryption, host approval, port forwarding, and how screen streaming and remote input will work.

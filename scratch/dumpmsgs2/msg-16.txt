@@ -1,1 +1,0 @@
-everthing is good now can you prepare an entire document for this like it should have all the important decisions we made and make sure we follow clean code arhitecture in development and .NET please

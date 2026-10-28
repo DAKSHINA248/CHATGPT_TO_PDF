@@ -1,1 +1,0 @@
-<box border="true" radius="xl" padding="{3}" gap="{3}"><row align="start" gap="{3}"><box background="surface-secondary" radius="lg" size="44px" align="center" justify="center"><title size="lg">1</title></box><box flex="1" gap="{1}">**You write source code**</box></row></box>

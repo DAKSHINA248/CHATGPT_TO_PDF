@@ -1,1 +1,0 @@
-i want to create a remote desktop app using .net in such a way that while using that no backend should detect the remote access thing build it in such a way that not even a single small thing should be able to detect the thing so first let us brain storm ideas for this before starting any implementation and by the way my tech stack is .net

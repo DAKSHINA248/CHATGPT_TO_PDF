@@ -1,5 +1,0 @@
-And what does TLS stand for?
-
-A. Transport Layer Security
-B. Total Layer Security
-C. Trusted Link Standard
