@@ -89,15 +89,29 @@ namespace ChatGptToPdf.API.Services.Implementations
             return images;
         }
 
-        public async Task<byte[]> GeneratePdfAsync(List<ChatMessage> messages, string pdfName, string provider = "ChatGPT")
+        public async Task<byte[]> GeneratePdfAsync(
+            List<ChatMessage> messages,
+            string pdfName,
+            string provider = "ChatGPT",
+            string? sharedUrl = null)
         {
-            var isGemini = provider.Equals("Gemini", StringComparison.OrdinalIgnoreCase);
-            var theme = isGemini ? MarkdownTheme.Gemini : MarkdownTheme.ChatGPT;
+            // Extraction is validated before rendering: a page fragment, a markup blob or a
+            // half-read conversation must never become a PDF that reports success.
+            var validation = ConversationValidator.EnsureValid(messages);
+            var exportedAt = DateTime.Now;
+            var theme = provider.Equals("Gemini", StringComparison.OrdinalIgnoreCase)
+                ? MarkdownTheme.Gemini
+                : provider.Equals("Grok", StringComparison.OrdinalIgnoreCase)
+                    ? MarkdownTheme.Grok
+                    : MarkdownTheme.ChatGPT;
 
             _logger.LogInformation(
-                "Generating {Provider} PDF via Playwright/Chromium for {Count} messages",
+                "PDF generation started: {Provider}, {TotalMessages} messages ({UserMessages} user, {AssistantMessages} assistant), shared URL {SharedUrl}",
                 provider,
-                messages.Count);
+                validation.TotalMessages,
+                validation.UserCount,
+                validation.AssistantCount,
+                string.IsNullOrWhiteSpace(sharedUrl) ? "(not supplied)" : sharedUrl);
 
             var images = await ResolveImagesAsync(messages);
 
@@ -107,11 +121,43 @@ namespace ChatGptToPdf.API.Services.Implementations
                 messages,
                 theme,
                 images,
-                warning => _logger.LogWarning("{ImageIssue}", warning));
+                warning => _logger.LogWarning("{ImageIssue}", warning),
+                sharedUrl,
+                exportedAt);
 
             var pdfBytes = await RenderWithChromiumAsync(html, provider);
-            _logger.LogInformation("PDF generated successfully. Size: {Size} bytes", pdfBytes.Length);
+
+            _logger.LogInformation(
+                "PDF generation completed: {Size} bytes, {PageCount} pages, exported at {ExportedAt}",
+                pdfBytes.Length,
+                CountPages(pdfBytes),
+                exportedAt.ToString("yyyy-MM-dd HH:mm:ss"));
+
             return pdfBytes;
+        }
+
+        /// <summary>
+        /// Counts page objects in the produced PDF. Used to report pagination in the logs and
+        /// to catch pathological outputs (a markup blob used to expand to 181 pages).
+        /// </summary>
+        private static int CountPages(byte[] pdfBytes)
+        {
+            var text = System.Text.Encoding.Latin1.GetString(pdfBytes);
+            var count = 0;
+            var index = 0;
+
+            while ((index = text.IndexOf("/Type /Page", index, StringComparison.Ordinal)) >= 0)
+            {
+                var after = index + "/Type /Page".Length;
+                if (after >= text.Length || text[after] != 's')
+                {
+                    count++;
+                }
+
+                index = after;
+            }
+
+            return count;
         }
 
         /// <summary>
@@ -188,9 +234,10 @@ namespace ChatGptToPdf.API.Services.Implementations
         public async Task<(byte[] PdfData, string FilePath)> GenerateAndSavePdfAsync(
             List<ChatMessage> messages,
             string pdfName,
-            string provider = "ChatGPT")
+            string provider = "ChatGPT",
+            string? sharedUrl = null)
         {
-            var pdfBytes = await GeneratePdfAsync(messages, pdfName, provider);
+            var pdfBytes = await GeneratePdfAsync(messages, pdfName, provider, sharedUrl);
             var filePath = await SavePdfAsync(pdfBytes, pdfName);
             return (pdfBytes, filePath);
         }

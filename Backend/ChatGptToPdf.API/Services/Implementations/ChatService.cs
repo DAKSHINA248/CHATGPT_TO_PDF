@@ -1,7 +1,8 @@
+﻿using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.Playwright;
+using ChatGptToPdf.API.Services.Extraction;
 using ChatGptToPdf.API.Services.Helpers;
 using ChatGptToPdf.API.Services.Interfaces;
 
@@ -16,24 +17,18 @@ namespace ChatGptToPdf.API.Services.Implementations
             @"/share/(?:e/)?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-        private static readonly string[] SupportedShareHosts =
-        {
-            "chatgpt.com",
-            "chat.openai.com",
-            "openai.com",
-            "gemini.google.com",
-            "share.gemini.google"
-        };
-
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly ILogger<ChatService> _logger;
+        private readonly IReadOnlyList<IConversationExtractor> _extractors;
 
         public ChatService(
             IHttpClientFactory httpClientFactory,
-            ILogger<ChatService> logger)
+            ILogger<ChatService> logger,
+            IEnumerable<IConversationExtractor>? extractors = null)
         {
             _httpClientFactory = httpClientFactory;
             _logger = logger;
+            _extractors = extractors?.ToList() ?? new List<IConversationExtractor>();
         }
 
         public async Task<string> FetchChatFromLink(string shareableLink)
@@ -44,31 +39,110 @@ namespace ChatGptToPdf.API.Services.Implementations
 
         public async Task<(List<ChatMessage> Messages, string? ChatName)> ProcessChatLinkWithMetadata(string shareableLink)
         {
-            if (!IsValidChatGptLink(shareableLink))
+            var stopwatch = Stopwatch.StartNew();
+
+            if (!ConversationProviders.TryDetect(shareableLink, out var provider, out var detectionError))
             {
-                throw new ArgumentException("Invalid shareable link. Please provide a public ChatGPT or Gemini conversation URL.");
+                throw new ArgumentException(detectionError);
+            }
+
+            var providerName = ConversationProviders.DisplayName(provider);
+            _logger.LogInformation(
+                "Detected provider {Provider} for shared conversation {Url}",
+                providerName,
+                shareableLink);
+
+            // 1. Primary: read the conversation from the page as Chromium rendered it. Every
+            //    provider has its own transcript structure, so the extractor is selected by the
+            //    detected provider; they all return the same message model.
+            var extractor = _extractors.FirstOrDefault(candidate =>
+                candidate.Provider == provider && candidate.CanHandle(new Uri(shareableLink.Trim())));
+
+            if (extractor != null)
+            {
+                ProviderExtractionResult? result = null;
+                try
+                {
+                    result = await extractor.TryExtractAsync(shareableLink, CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "{Provider} rendered extraction failed for {Url}", providerName, shareableLink);
+                }
+
+                if (result != null)
+                {
+                    var renderedMessages = PrepareMessages(result.Messages);
+                    var renderedValidation = ConversationValidator.Validate(renderedMessages);
+                    var renderedBlocks = renderedMessages.Sum(message => CountContentBlocks(message.Content));
+
+                    _logger.LogInformation(
+                        "{Provider} extraction read {TotalMessages} messages ({UserMessages} user, {AssistantMessages} assistant), {Blocks} content blocks from {Turns} turns in {Rounds} scroll rounds ({Elapsed} ms); original URL {OriginalUrl}, final URL {FinalUrl}",
+                        providerName,
+                        renderedMessages.Count,
+                        renderedMessages.Count(m => m.SenderType == Models.Enums.SenderType.User),
+                        renderedMessages.Count(m => m.SenderType == Models.Enums.SenderType.Assistant),
+                        renderedBlocks,
+                        result.TurnCount,
+                        result.ScrollRounds,
+                        stopwatch.ElapsedMilliseconds,
+                        result.SourceUrl,
+                        result.FinalUrl);
+
+                    if (renderedValidation.IsValid)
+                    {
+                        _logger.LogInformation(
+                            "Extraction complete from rendered DOM: {TotalMessages} messages ({UserMessages} user, {AssistantMessages} assistant), validation {Result}",
+                            renderedValidation.TotalMessages,
+                            renderedValidation.UserCount,
+                            renderedValidation.AssistantCount,
+                            "passed");
+                        return (PreserveOrder(renderedMessages), result.Title);
+                    }
+
+                    _logger.LogWarning(
+                        "{Provider} rendered extraction failed validation for {Url}: {Errors}",
+                        providerName,
+                        shareableLink,
+                        renderedValidation.DescribeErrors());
+                }
+            }
+
+            // The structured share-API / share-HTML fallbacks below only exist for ChatGPT.
+            if (provider != ConversationProvider.ChatGpt)
+            {
+                throw new InvalidOperationException(
+                    $"Could not extract the full conversation from this {providerName} share link. " +
+                    "Open the link in a browser to confirm it is still public and available, then try again. " +
+                    "The page was opened, but no complete, validated message list could be read from it.");
             }
 
             var shareId = ExtractShareId(shareableLink);
             string? chatName = null;
 
-            if (IsGeminiLink(shareableLink))
+            using var session = CreateBrowserSession();
+
+            // 2. Public share API: the structured conversation payload (complete conversation,
+            //    no rendered markup, includes timestamps and message ids).
+            if (!string.IsNullOrEmpty(shareId))
             {
-                var (renderedMessages, geminiChatName) = await FetchGeminiMessagesAsync(shareableLink);
-                chatName = geminiChatName;
-                if (renderedMessages.Count > 0)
+                var apiJson = await TryFetchShareApiAsync(session, shareableLink, shareId);
+                if (!string.IsNullOrWhiteSpace(apiJson))
                 {
-                    return (renderedMessages, chatName);
+                    chatName ??= ExtractChatNameFromShareApi(apiJson);
+                    var apiMessages = PrepareMessages(ChatParserHelper.ParseMessages(apiJson, LogParseIssue));
+                    if (TryAccept(shareableLink, "share API", apiMessages, out var accepted))
+                    {
+                        return (accepted, chatName);
+                    }
                 }
             }
 
-            using var session = CreateBrowserSession();
-
-            // 1. Primary: Fetch public share HTML page and parse embedded Turbo-Stream / React Router / DOM state
+            // 3. Share page HTML: parses the serialized Turbo-Stream / React Router payload.
             string? html = null;
             try
             {
-                _logger.LogInformation("Fetching share page: {Link}", shareableLink);
+                _logger.LogInformation("Fetching share page HTML: {Link}", shareableLink);
                 html = await FetchHtmlAsync(session, shareableLink);
             }
             catch (Exception ex)
@@ -80,46 +154,171 @@ namespace ChatGptToPdf.API.Services.Implementations
 
             if (!string.IsNullOrWhiteSpace(html))
             {
-                var parsedMessages = ChatParserHelper.ParseMessages(html, (message, ex) => _logger.LogWarning(ex, "{ParseIssue}", message));
-                if (parsedMessages.Count > 0)
+                var htmlMessages = PrepareMessages(ChatParserHelper.ParseMessages(html, LogParseIssue));
+                if (TryAccept(shareableLink, "share page HTML", htmlMessages, out var accepted))
                 {
-                    _logger.LogInformation("Successfully extracted {Count} messages from share page HTML", parsedMessages.Count);
-                    return (parsedMessages, chatName);
+                    return (accepted, chatName);
                 }
             }
 
-            // 2. Fallback: Try backend share API endpoints (if public API enabled)
-            if (!string.IsNullOrEmpty(shareId))
-            {
-                var apiJson = await TryFetchShareApiAsync(session, shareableLink, shareId);
-                if (!string.IsNullOrWhiteSpace(apiJson))
-                {
-                    chatName ??= ExtractChatNameFromShareApi(apiJson);
-                    var apiMessages = ChatParserHelper.ParseMessages(apiJson, (message, ex) => _logger.LogWarning(ex, "{ParseIssue}", message));
-                    if (apiMessages.Count > 0)
-                    {
-                        _logger.LogInformation("Successfully extracted {Count} messages from share API", apiMessages.Count);
-                        return (apiMessages, chatName);
-                    }
-                }
-            }
-
-            // 3. Fallback: Try web reader proxy
+            // 4. Last resort: reader proxy. Its output is a rendered text slice, so it is only
+            //    accepted when it still carries an explicit role layout and passes validation;
+            //    an arbitrary fragment of a page is never exported as a conversation.
             var readerContent = await FetchViaReaderAsync(shareableLink);
             if (!string.IsNullOrWhiteSpace(readerContent))
             {
                 chatName ??= ExtractChatNameFromReader(readerContent);
-                var readerMessages = ChatParserHelper.ParseMessages(readerContent, (message, ex) => _logger.LogWarning(ex, "{ParseIssue}", message));
-                if (readerMessages.Count > 0)
+                var readerMessages = PrepareMessages(ChatParserHelper.ParseMessages(readerContent, LogParseIssue));
+                if (TryAccept(shareableLink, "reader fallback", readerMessages, out var accepted))
                 {
-                    _logger.LogInformation("Successfully extracted {Count} messages from reader fallback", readerMessages.Count);
-                    return (readerMessages, chatName);
+                    return (accepted, chatName);
                 }
+
+                _logger.LogWarning(
+                    "Reader fallback for {Url} did not yield a complete, validated conversation ({Count} candidate messages); ignoring it",
+                    shareableLink,
+                    readerMessages.Count);
             }
 
             throw new InvalidOperationException(
-                "Could not extract messages from this share link. " +
-                "Make sure it is an active, publicly shared ChatGPT or Gemini conversation and try again.");
+                "Could not extract the full conversation from this share link. " +
+                "Make sure it is an active, publicly shared ChatGPT conversation. " +
+                "The page was opened, but no complete, validated message list could be read from it.");
+        }
+
+        /// <summary>
+        /// Cleans markup out of every extracted message and drops empty/system entries, so the
+        /// conversation model only ever holds readable message text.
+        /// </summary>
+        private static List<ChatMessage> PrepareMessages(IEnumerable<ChatMessage>? messages)
+        {
+            if (messages == null)
+            {
+                return new List<ChatMessage>();
+            }
+
+            var prepared = new List<ChatMessage>();
+            foreach (var message in messages)
+            {
+                if (message.SenderType != Models.Enums.SenderType.User &&
+                    message.SenderType != Models.Enums.SenderType.Assistant)
+                {
+                    continue;
+                }
+
+                var content = ConversationContentCleaner.Clean(message.Content);
+                if (string.IsNullOrWhiteSpace(content))
+                {
+                    continue;
+                }
+
+                prepared.Add(new ChatMessage
+                {
+                    SenderType = message.SenderType,
+                    Content = content,
+                    Timestamp = message.Timestamp,
+                    MessageId = message.MessageId
+                });
+            }
+
+            return PreserveOrder(prepared);
+        }
+
+        /// <summary>
+        /// Keeps the order the source reported (the transcript order) and removes repeats that
+        /// some payloads carry for the same message id.
+        /// </summary>
+        private static List<ChatMessage> PreserveOrder(List<ChatMessage> messages)
+        {
+            var ordered = new List<ChatMessage>(messages.Count);
+            var seenIds = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (var message in messages)
+            {
+                if (!string.IsNullOrEmpty(message.MessageId) && !seenIds.Add(message.MessageId))
+                {
+                    continue;
+                }
+
+                ordered.Add(message);
+            }
+
+            return ordered;
+        }
+
+        /// <summary>
+        /// Validates a candidate extraction before it is accepted. A source that produced an
+        /// incomplete or markup-laden conversation is rejected so the next source can run.
+        /// </summary>
+        private bool TryAccept(string shareableLink, string source, List<ChatMessage> messages, out List<ChatMessage> accepted)
+        {
+            accepted = messages;
+            if (messages.Count == 0)
+            {
+                return false;
+            }
+
+            var validation = ConversationValidator.Validate(messages);
+            var blockCount = messages.Sum(message => CountContentBlocks(message.Content));
+
+            if (!validation.IsValid)
+            {
+                _logger.LogWarning(
+                    "{Source} extraction for {Url} failed validation ({TotalMessages} messages, {Blocks} blocks): {Errors}",
+                    source,
+                    shareableLink,
+                    validation.TotalMessages,
+                    blockCount,
+                    validation.DescribeErrors());
+                return false;
+            }
+
+            _logger.LogInformation(
+                "{Source} extraction succeeded for {Url}: {TotalMessages} messages ({UserMessages} user, {AssistantMessages} assistant), {Blocks} content blocks",
+                source,
+                shareableLink,
+                validation.TotalMessages,
+                validation.UserCount,
+                validation.AssistantCount,
+                blockCount);
+
+            accepted = messages;
+            return true;
+        }
+
+        /// <summary>
+        /// Approximate number of content blocks in a message (paragraphs, code fences, tables,
+        /// headings, list items). Used for extraction diagnostics only.
+        /// </summary>
+        private static int CountContentBlocks(string content)
+        {
+            if (string.IsNullOrWhiteSpace(content))
+            {
+                return 0;
+            }
+
+            var blocks = 1;
+            blocks += CountOccurrences(content, "```") / 2;
+            blocks += Regex.Matches(content, @"(?:^|\n)[ \t]*(?:#{1,6}[ \t]|\||[-*+][ \t]|\d+[.)][ \t])").Count;
+            return blocks;
+        }
+
+        private static int CountOccurrences(string content, string token)
+        {
+            var count = 0;
+            var index = 0;
+            while ((index = content.IndexOf(token, index, StringComparison.Ordinal)) >= 0)
+            {
+                count++;
+                index += token.Length;
+            }
+
+            return count;
+        }
+
+        private void LogParseIssue(string message, Exception exception)
+        {
+            _logger.LogWarning(exception, "{ParseIssue}", message);
         }
 
         public async Task<List<ChatMessage>> ProcessChatLink(string shareableLink)
@@ -237,361 +436,30 @@ namespace ChatGptToPdf.API.Services.Implementations
             RegexOptions.Compiled | RegexOptions.Multiline | RegexOptions.IgnoreCase);
 
         private static readonly Regex PrefixBrandRegex = new(
-            @"^(?:ChatGPT|Gemini|ShareGPT)\s*[-\u2013\u2014:]\s*",
+            @"^(?:ChatGPT|Gemini|Grok|ShareGPT)\s*[-\u2013\u2014:]\s*",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private static readonly Regex SuffixBrandRegex = new(
-            @"\s*[-\u2013\u2014|]\s*(?:ChatGPT|Gemini|OpenAI)\s*$",
+            @"\s*[-\u2013\u2014|]\s*(?:ChatGPT|Gemini|OpenAI|Grok|Shared (?:ChatGPT|Gemini|Grok) Conversation)\s*$",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         private static readonly Regex ProviderBrandOnlyRegex = new(
-            @"^(?:ChatGPT|Gemini|OpenAI)$",
+            @"^(?:ChatGPT|Gemini|OpenAI|Grok)$",
             RegexOptions.IgnoreCase);
 
         public bool IsValidChatGptLink(string link)
         {
-            if (string.IsNullOrWhiteSpace(link))
-            {
-                return false;
-            }
-
-            if (!Uri.TryCreate(link, UriKind.Absolute, out var uri))
-            {
-                return false;
-            }
-
-            var host = uri.Host.ToLowerInvariant();
-            var isSupportedHost = SupportedShareHosts.Any(domain =>
-                host.Equals(domain, StringComparison.OrdinalIgnoreCase) ||
-                host.EndsWith($".{domain}", StringComparison.OrdinalIgnoreCase));
-            var isGeminiHost = host.Equals("gemini.google.com", StringComparison.OrdinalIgnoreCase) ||
-                               host.Equals("share.gemini.google", StringComparison.OrdinalIgnoreCase);
-            var isGeminiSharePath = isGeminiHost &&
-                                    uri.AbsolutePath.Trim('/').Length > 0;
-
-            return isSupportedHost &&
-                   (isGeminiSharePath ||
-                    link.Contains("/share/", StringComparison.OrdinalIgnoreCase) ||
-                    link.Contains("/c/", StringComparison.OrdinalIgnoreCase) ||
-                    link.Contains("/chat/", StringComparison.OrdinalIgnoreCase));
+            return ConversationProviders.TryDetect(link, out _, out _);
         }
 
-        private static bool IsGeminiLink(string link)
+        /// <summary>
+        /// Provider name used for the document header, theme and generated file name.
+        /// </summary>
+        public string GetProviderName(string link)
         {
-            return Uri.TryCreate(link, UriKind.Absolute, out var uri) &&
-                   (uri.Host.Equals("gemini.google.com", StringComparison.OrdinalIgnoreCase) ||
-                    uri.Host.Equals("share.gemini.google", StringComparison.OrdinalIgnoreCase));
-        }
-
-        private class GeminiTurnResult
-        {
-            public bool IsUser { get; set; }
-            public string Content { get; set; } = string.Empty;
-        }
-
-        private async Task<(List<ChatMessage> Messages, string? ChatName)> FetchGeminiMessagesAsync(string shareableLink)
-        {
-            try
-            {
-                // Resolve shortlink if needed (e.g. share.gemini.google/xyz -> gemini.google.com/share/abc?skid=...)
-                var targetUrl = shareableLink;
-                if (shareableLink.Contains("share.gemini.google"))
-                {
-                    try
-                    {
-                        var httpClient = _httpClientFactory.CreateClient();
-                        var headReq = new HttpRequestMessage(HttpMethod.Get, shareableLink);
-                        headReq.Headers.Add("User-Agent", BrowserUserAgent);
-                        using var res = await httpClient.SendAsync(headReq, HttpCompletionOption.ResponseHeadersRead);
-                        if (res.RequestMessage?.RequestUri != null)
-                        {
-                            targetUrl = res.RequestMessage.RequestUri.ToString();
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogDebug(ex, "Failed to resolve redirect for {Link}", shareableLink);
-                    }
-                }
-
-                _logger.LogInformation("Navigating to Gemini share URL: {Url}", targetUrl);
-
-                using var playwright = await Playwright.CreateAsync();
-                await using var browser = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions
-                {
-                    Headless = true
-                });
-                var page = await browser.NewPageAsync(new BrowserNewPageOptions
-                {
-                    UserAgent = BrowserUserAgent
-                });
-
-                try
-                {
-                    await page.GotoAsync(targetUrl, new PageGotoOptions
-                    {
-                        WaitUntil = WaitUntilState.DOMContentLoaded,
-                        Timeout = 35000
-                    });
-                }
-                catch
-                {
-                    await page.GotoAsync(shareableLink, new PageGotoOptions
-                    {
-                        WaitUntil = WaitUntilState.Load,
-                        Timeout = 35000
-                    });
-                }
-
-                // Handle possible Google consent dialogs or modals
-                try
-                {
-                    var consentBtn = page.Locator("button:has-text('Accept all'), button:has-text('I agree'), button:has-text('Stay logged out'), button:has-text('Accept')").First;
-                    if (await consentBtn.CountAsync() > 0)
-                    {
-                        await consentBtn.ClickAsync(new LocatorClickOptions { Timeout = 2000 });
-                    }
-                }
-                catch { }
-
-                // The shared Gemini page exposes the conversation name in its document title.
-                string? geminiChatName = null;
-                try
-                {
-                    geminiChatName = CleanChatName(await page.TitleAsync());
-                }
-                catch
-                {
-                    // Title read is best-effort only.
-                }
-
-                // Wait for conversation elements to render
-                try
-                {
-                    await page.WaitForSelectorAsync(
-                        "user-query-content, response-container, model-response, message-content, [data-test-id='user-query'], .user-query-container, .response-container, chat-turn, conversation-turn, .conversation-container",
-                        new PageWaitForSelectorOptions { Timeout = 12000 });
-                }
-                catch
-                {
-                    await page.WaitForTimeoutAsync(3000);
-                }
-
-                const string extractionScript = @"() => {
-                    function cleanText(text) {
-                        return text ? text.replace(/\u00A0/g, ' ') : '';
-                    }
-
-                    function elementToMarkdown(element) {
-                        if (!element) return '';
-                        const clone = element.cloneNode(true);
-
-                        // Remove noisy UI elements (buttons, copy controls, action bars, icons)
-                        const unwantedSelectors = [
-                            'button',
-                            '.code-block-decoration-copy-button',
-                            '[aria-label*=""Copy""]',
-                            '[aria-label*=""copy""]',
-                            '.copy-code-button',
-                            '.toolbar',
-                            '.action-buttons',
-                            '.actions-container',
-                            '.feedback-container',
-                            '.sources-container',
-                            'mat-icon',
-                            'svg'
-                        ];
-                        for (const selector of unwantedSelectors) {
-                            clone.querySelectorAll(selector).forEach(el => el.remove());
-                        }
-
-                        function nodeToMarkdown(node) {
-                            if (node.nodeType === Node.TEXT_NODE) {
-                                return cleanText(node.textContent);
-                            }
-
-                            if (node.nodeType !== Node.ELEMENT_NODE) {
-                                return '';
-                            }
-
-                            const tagName = node.tagName.toLowerCase();
-
-                            // 1. Code blocks (<code-block>, pre, div.code-container, etc.)
-                            if (tagName === 'code-block' || 
-                                (tagName === 'div' && (node.className && (typeof node.className === 'string' && (node.className.includes('code-block') || node.className.includes('code-container'))))) || 
-                                (tagName === 'pre' && !node.closest('code-block'))) {
-                                
-                                let lang = '';
-                                const header = node.querySelector('.code-block-header, .header, [class*=""header""], [class*=""language""]');
-                                if (header) {
-                                    lang = header.textContent.trim().toLowerCase();
-                                }
-                                const codeEl = node.querySelector('code, pre, .code-block-internal, .formatted-code') || node;
-                                const codeClass = (codeEl.getAttribute('class') || '') + ' ' + (node.getAttribute('class') || '');
-                                const langMatch = codeClass.match(/language-([a-zA-Z0-9_-]+)/);
-                                if (langMatch) {
-                                    lang = langMatch[1];
-                                } else if (!lang || lang === 'copy' || lang === 'code' || lang === 'share') {
-                                    lang = '';
-                                }
-
-                                let codeContent = '';
-                                if (codeEl) {
-                                    codeContent = codeEl.innerText || codeEl.textContent || '';
-                                } else {
-                                    codeContent = node.innerText || node.textContent || '';
-                                }
-
-                                return '\n\n```' + lang + '\n' + codeContent.trim() + '\n```\n\n';
-                            }
-
-                            // 2. Headings
-                            if (tagName === 'h1') return '\n\n# ' + getChildrenMarkdown(node).trim() + '\n\n';
-                            if (tagName === 'h2') return '\n\n## ' + getChildrenMarkdown(node).trim() + '\n\n';
-                            if (tagName === 'h3' || tagName === 'h4' || tagName === 'h5' || tagName === 'h6') return '\n\n### ' + getChildrenMarkdown(node).trim() + '\n\n';
-
-                            // 3. Blockquotes
-                            if (tagName === 'blockquote') {
-                                const inner = getChildrenMarkdown(node).trim();
-                                return '\n\n> ' + inner.replace(/\n+/g, '\n> ') + '\n\n';
-                            }
-
-                            // 4. Lists
-                            if (tagName === 'ul') return '\n\n' + getListMarkdown(node, false) + '\n\n';
-                            if (tagName === 'ol') return '\n\n' + getListMarkdown(node, true) + '\n\n';
-                            if (tagName === 'li') return '* ' + getChildrenMarkdown(node).trim() + '\n';
-
-                            // 5. Inline formatting
-                            if (tagName === 'b' || tagName === 'strong') {
-                                const text = getChildrenMarkdown(node).trim();
-                                return text ? ` **${text}** ` : '';
-                            }
-                            if (tagName === 'i' || tagName === 'em') {
-                                const text = getChildrenMarkdown(node).trim();
-                                return text ? ` *${text}* ` : '';
-                            }
-                            if (tagName === 'code' && !node.closest('pre') && !node.closest('code-block')) {
-                                const text = node.textContent.trim();
-                                return text ? ` \`${text}\` ` : '';
-                            }
-                            if (tagName === 'a') {
-                                const text = getChildrenMarkdown(node).trim();
-                                const href = node.getAttribute('href');
-                                return href ? `[${text || href}](${href})` : text;
-                            }
-                            if (tagName === 'hr') return '\n\n---\n\n';
-                            if (tagName === 'br') return '\n';
-                            if (tagName === 'p') return '\n\n' + getChildrenMarkdown(node).trim() + '\n\n';
-
-                            // 6. Tables
-                            if (tagName === 'table') return '\n\n' + tableToMarkdown(node) + '\n\n';
-
-                            return getChildrenMarkdown(node);
-                        }
-
-                        function getChildrenMarkdown(parent) {
-                            let result = '';
-                            for (const child of parent.childNodes) {
-                                result += nodeToMarkdown(child);
-                            }
-                            return result;
-                        }
-
-                        function getListMarkdown(listNode, isOrdered) {
-                            let result = '';
-                            let index = 1;
-                            for (const child of listNode.children) {
-                                if (child.tagName.toLowerCase() === 'li') {
-                                    const prefix = isOrdered ? `${index++}. ` : '* ';
-                                    result += prefix + getChildrenMarkdown(child).trim() + '\n';
-                                }
-                            }
-                            return result;
-                        }
-
-                        function tableToMarkdown(tableNode) {
-                            const rows = Array.from(tableNode.querySelectorAll('tr'));
-                            if (rows.length === 0) return '';
-                            let md = '';
-                            let isFirstRow = true;
-                            let colCount = 0;
-
-                            for (const row of rows) {
-                                const cells = Array.from(row.querySelectorAll('th, td'));
-                                if (cells.length === 0) continue;
-
-                                if (isFirstRow) {
-                                    colCount = cells.length;
-                                    md += '| ' + cells.map(c => cleanText(c.innerText || c.textContent).trim()).join(' | ') + ' |\n';
-                                    md += '| ' + Array(colCount).fill('---').join(' | ') + ' |\n';
-                                    isFirstRow = false;
-                                } else {
-                                    md += '| ' + cells.map(c => cleanText(c.innerText || c.textContent).trim()).join(' | ') + ' |\n';
-                                }
-                            }
-                            return md;
-                        }
-
-                        return getChildrenMarkdown(clone).replace(/\n{3,}/g, '\n\n').trim();
-                    }
-
-                    const turns = [];
-                    let elements = Array.from(document.querySelectorAll('user-query-content, response-container'));
-                    if (elements.length === 0) {
-                        elements = Array.from(document.querySelectorAll('model-response, message-content, [data-test-id=""user-query""]'));
-                    }
-                    
-                    for (const el of elements) {
-                        const tagName = el.tagName.toLowerCase();
-                        const isUser = tagName === 'user-query-content' || 
-                                       tagName === 'user-query' ||
-                                       el.classList.contains('user-query-container') || 
-                                       el.classList.contains('user-query') ||
-                                       el.hasAttribute('data-test-id');
-                        let content = elementToMarkdown(el);
-                        if (isUser) {
-                            content = content.replace(/^###\s*You said[^\n]*\n+/i, '')
-                                             .replace(/^You said[^\n]*\n+/i, '')
-                                             .replace(/^You asked[^\n]*\n+/i, '')
-                                             .trim();
-                        }
-                        if (content) {
-                            turns.push({
-                                isUser: isUser,
-                                content: content
-                            });
-                        }
-                    }
-
-                    return JSON.stringify(turns);
-                }";
-
-                var jsonResult = await page.EvaluateAsync<string>(extractionScript);
-                var extractedTurns = System.Text.Json.JsonSerializer.Deserialize<List<GeminiTurnResult>>(jsonResult, new System.Text.Json.JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                });
-
-                if (extractedTurns != null && extractedTurns.Count > 0)
-                {
-                    var messages = extractedTurns.Select(turn => new ChatMessage
-                    {
-                        SenderType = turn.IsUser ? Models.Enums.SenderType.User : Models.Enums.SenderType.Assistant,
-                        Content = turn.Content,
-                        Timestamp = DateTime.UtcNow
-                    }).ToList();
-
-                    _logger.LogInformation("Successfully extracted {Count} rich markdown messages from Gemini share page", messages.Count);
-                    return (messages, geminiChatName);
-                }
-
-                return (new List<ChatMessage>(), geminiChatName);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Gemini browser extraction failed for {Link}", shareableLink);
-                return (new List<ChatMessage>(), null);
-            }
+            return ConversationProviders.TryDetect(link, out var provider, out _)
+                ? ConversationProviders.DisplayName(provider)
+                : ConversationProviders.DisplayName(ConversationProvider.ChatGpt);
         }
 
         private async Task<string> FetchHtmlAsync(HttpClient session, string url)

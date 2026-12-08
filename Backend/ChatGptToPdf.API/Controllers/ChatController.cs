@@ -35,7 +35,7 @@ namespace ChatGptToPdf.API.Controllers
         }
 
         /// <summary>
-        /// Process a ChatGPT or Gemini shareable link and generate PDF
+        /// Process a ChatGPT, Gemini or Grok shareable link and generate PDF
         /// </summary>
         [HttpPost("process")]
         [ProducesResponseType(typeof(ChatResponseDto), StatusCodes.Status200OK)]
@@ -43,6 +43,7 @@ namespace ChatGptToPdf.API.Controllers
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> ProcessChat([FromBody] ChatInputDto input)
         {
+            var processingWatch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 // Validate input
@@ -54,7 +55,7 @@ namespace ChatGptToPdf.API.Controllers
                 // Validate link
                 if (!_chatService.IsValidChatGptLink(input.ShareableLink))
                 {
-                    return BadRequest(new { error = "Invalid ChatGPT or Gemini shareable link" });
+                    return BadRequest(new { error = "Invalid share link. Paste a shared ChatGPT, Gemini or Grok conversation URL." });
                 }
 
                 _logger.LogInformation($"Processing chat: {input.ShareableLink}");
@@ -84,15 +85,29 @@ namespace ChatGptToPdf.API.Controllers
                     return BadRequest(new { error = "No messages found in the chat" });
                 }
 
-                // 2. Generate PDF
-                var isGemini = IsGeminiLink(input.ShareableLink);
-                var defaultPrefix = isGemini ? "Gemini_Conversation_" : "ChatGPT_Conversation_";
+                // 2. Generate PDF. The provider drives the theme and the document header; the
+                //    extraction pipeline is shared by all three providers.
+                var provider = _chatService.GetProviderName(input.ShareableLink);
+                var defaultPrefix = provider switch
+                {
+                    "Gemini" => "Gemini_Conversation_",
+                    "Grok" => "Grok_Conversation_",
+                    _ => "ChatGPT_Conversation_"
+                };
                 var pdfName = string.IsNullOrWhiteSpace(input.PdfName) 
                     ? $"{defaultPrefix}{DateTime.Now:yyyyMMdd_HHmmss}" 
                     : input.PdfName;
-                
-                var provider = isGemini ? "Gemini" : "ChatGPT";
-                var (pdfBytes, filePath) = await _pdfService.GenerateAndSavePdfAsync(messages, pdfName, provider);
+
+                var (pdfBytes, filePath) = await _pdfService.GenerateAndSavePdfAsync(
+                    messages, pdfName, provider, input.ShareableLink);
+
+                _logger.LogInformation(
+                    "PDF export finished for {Provider}: {Messages} messages, {Size} bytes in {Elapsed} ms ({File})",
+                    provider,
+                    messages.Count,
+                    pdfBytes.Length,
+                    processingWatch.ElapsedMilliseconds,
+                    filePath);
 
                 // 3. Save to database
                 var conversation = new ChatConversation
@@ -164,15 +179,8 @@ namespace ChatGptToPdf.API.Controllers
             }
         }
 
-        private static bool IsGeminiLink(string link)
-        {
-            return Uri.TryCreate(link, UriKind.Absolute, out var uri) &&
-                   (uri.Host.Equals("gemini.google.com", StringComparison.OrdinalIgnoreCase) ||
-                    uri.Host.Equals("share.gemini.google", StringComparison.OrdinalIgnoreCase));
-        }
-
         /// <summary>
-        /// Fetch and parse a ChatGPT or Gemini shareable link without generating a PDF
+        /// Fetch and parse a ChatGPT, Gemini or Grok shareable link without generating a PDF
         /// </summary>
         [HttpPost("preview")]
         [ProducesResponseType(StatusCodes.Status200OK)]
@@ -188,7 +196,7 @@ namespace ChatGptToPdf.API.Controllers
 
                 if (!_chatService.IsValidChatGptLink(input.ShareableLink))
                 {
-                    return BadRequest(new { error = "Invalid ChatGPT or Gemini shareable link" });
+                    return BadRequest(new { error = "Invalid share link. Paste a shared ChatGPT, Gemini or Grok conversation URL." });
                 }
 
                 var (messages, chatName) = await _chatService.ProcessChatLinkWithMetadata(input.ShareableLink);

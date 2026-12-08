@@ -9,7 +9,6 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     
     <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
     
     <!-- Styles -->
     <link rel="stylesheet" href="css/styles.css" />
@@ -18,26 +17,38 @@
     <link rel="stylesheet" href="css/animations.css" />
 </head>
 <body>
+    <div class="atmosphere" aria-hidden="true">
+        <span class="blob blob-a"></span>
+        <span class="blob blob-b"></span>
+        <span class="blob blob-c"></span>
+        <span class="grain"></span>
+    </div>
+    <div class="cursor-glow" aria-hidden="true"></div>
+
     <div class="app-container">
         <!-- Header -->
         <header class="header">
-            <div class="logo">
-                <i class="fas fa-robot"></i>
-                <span>Chat2PDF</span>
-                <span class="badge">Beta</span>
-            </div>
-            <nav>
+            <a class="logo" href="index.html">
+                <span class="logo-mark" aria-hidden="true">↗</span>
+                <span>chat2pdf</span>
+                <span class="badge">beta</span>
+            </a>
+            <nav aria-label="Primary">
                 <a href="index.html">
-                    <i class="fas fa-plus-circle"></i>
-                    <span>New</span>
+                    <i class="fas fa-wand-magic-sparkles"></i>
+                    <span>Convert</span>
                 </a>
                 <a href="history.html" class="active">
-                    <i class="fas fa-history"></i>
+                    <i class="fas fa-clock-rotate-left"></i>
                     <span>History</span>
+                </a>
+                <a href="bulk.html">
+                    <i class="fas fa-file-zipper"></i>
+                    <span>Bulk</span>
                 </a>
             </nav>
             <div class="header-actions">
-                <button class="theme-toggle" onclick="toggleTheme()">
+                <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle colour theme">
                     <i class="fas fa-moon"></i>
                 </button>
             </div>

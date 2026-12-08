@@ -3,6 +3,7 @@ using ChatGptToPdf.API.Data;
 using ChatGptToPdf.API.Services.Interfaces;
 using ChatGptToPdf.API.Services.Implementations;
 using ChatGptToPdf.API.Services.Rendering;
+using ChatGptToPdf.API.Services.Extraction;
 using ChatGptToPdf.API.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -44,6 +45,13 @@ var maxConcurrentRenders = builder.Configuration
     .Get<int?>() ?? PlaywrightPdfEngine.DefaultMaxConcurrentRenders;
 builder.Services.AddSingleton(new PlaywrightPdfEngine.EngineOptions(maxConcurrentRenders));
 builder.Services.AddSingleton<PlaywrightPdfEngine>();
+// Conversation extraction also runs in Chromium: each provider's share page is read as
+// rendered DOM through one shared browser, and the extractors are selected by the detected
+// provider of the submitted link.
+builder.Services.AddSingleton<ChatBrowserHost>();
+builder.Services.AddSingleton<IConversationExtractor, ChatGptConversationExtractor>();
+builder.Services.AddSingleton<IConversationExtractor, GeminiConversationExtractor>();
+builder.Services.AddSingleton<IConversationExtractor, GrokConversationExtractor>();
 builder.Services.AddScoped<IPdfGeneratorService, HtmlPdfGeneratorService>();
 builder.Services.AddScoped<IChatService, ChatService>();
 builder.Services.AddScoped<IFileStorageService, FileStorageService>();

@@ -13,7 +13,22 @@ namespace ChatGptToPdf.API.Services.Helpers
     /// </summary>
     public static class ConversationDocumentHtml
     {
-        private static readonly Regex OutlineTitleCleanup = new(@"[`*_>#\[\]]", RegexOptions.Compiled);
+        /// <summary>
+        /// Markdown block markers at the start of a line. Only leading markers are removed:
+        /// the previous pattern also deleted every '#', which turned "C#" into "C" in the
+        /// conversation outline.
+        /// </summary>
+        private static readonly Regex OutlineLeadingMarker = new(
+            @"^[ \t]*(?:#{1,6}[ \t]*|>[ \t]*|-{3,}[ \t]*$|\*{3,}[ \t]*$)",
+            RegexOptions.Compiled | RegexOptions.Multiline);
+
+        private static readonly Regex OutlineLinkTarget = new(
+            @"\[([^\]]*)\]\([^)]*\)",
+            RegexOptions.Compiled);
+
+        private static readonly Regex OutlineCodeFence = new(
+            @"```[\s\S]*?(?:```|\z)",
+            RegexOptions.Compiled);
 
         public static string BuildHtml(
             string title,
@@ -21,10 +36,18 @@ namespace ChatGptToPdf.API.Services.Helpers
             IReadOnlyList<ChatMessage> messages,
             MarkdownTheme theme,
             IReadOnlyDictionary<string, byte[]> images,
-            Action<string>? logWarning)
+            Action<string>? logWarning,
+            string? sharedUrl = null,
+            DateTime? exportedAt = null)
         {
             var isGemini = provider.Contains("Gemini", StringComparison.OrdinalIgnoreCase);
-            var providerLabel = isGemini ? "Google Gemini" : "ChatGPT";
+            var isGrok = provider.Contains("Grok", StringComparison.OrdinalIgnoreCase);
+            var exported = exportedAt ?? DateTime.Now;
+            var sharedLabel = isGemini
+                ? "Shared Gemini conversation"
+                : isGrok
+                    ? "Shared Grok conversation"
+                    : "Shared ChatGPT conversation";
             var accent = theme.AccentPrimary;
             var accentDark = theme.PrimaryDark;
             var textMuted = theme.TextMuted;
@@ -33,9 +56,9 @@ namespace ChatGptToPdf.API.Services.Helpers
 
             var builder = new StringBuilder(64 * 1024);
 
-            builder.Append("<!DOCTYPE html><html><head><meta charset=\"utf-8\">");
+            builder.Append("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">");
             builder.Append("<title>").Append(Escape(title)).Append("</title>");
-            builder.Append("<style>").Append(Stylesheet(theme)).Append("</style>");
+            builder.Append("<style>").Append(Stylesheet(theme)).Append(EditorialCss(theme)).Append("</style>");
             builder.Append("</head><body>");
 
             // ------------------------------------------------ recurring page frame (every page)
@@ -43,23 +66,66 @@ namespace ChatGptToPdf.API.Services.Helpers
             builder.Append("<div class=\"cf-pageframe\" aria-hidden=\"true\"></div>");
 
             // ---------------------------------------------------------- document header (page 1)
+            var providerLabel = isGemini ? "Gemini" : isGrok ? "Grok" : "ChatGPT";
+            var questionCount = messages.Count(message => message.SenderType == SenderType.User);
+
             builder.Append("<div class=\"cf-dochead\">");
-            builder.Append("<div class=\"cf-dochead-row\">");
-            builder.Append("<div class=\"cf-dochead-left\">");
+            builder.Append("<div class=\"cf-dochead-hero\">");
+
+            builder.Append("<div class=\"cf-dochead-top\">");
+            builder.Append("<span class=\"cf-dochead-brand\">");
             builder.Append("<span class=\"cf-brand\">")
-                .Append(PrintIcons.Svg("sparkles", 12f))
+                .Append(PrintIcons.Svg("sparkles", 11f))
                 .Append("</span>");
-            builder.Append("<span class=\"cf-dochead-titles\">");
-            builder.Append("<span class=\"cf-dochead-title\">").Append(Escape(title)).Append("</span>");
-            builder.Append("<span class=\"cf-dochead-sub\">").Append("A conversation with ")
-                .Append(Escape(providerLabel)).Append("</span>");
+            builder.Append("<span class=\"cf-dochead-wordmark\">chat2pdf</span>");
+            builder.Append("<span class=\"cf-dochead-badge\">transcript</span>");
+            builder.Append("</span>");
+            builder.Append("<span class=\"cf-dochead-kind\">")
+                .Append(Escape($"{providerLabel} \u00b7 pdf"))
+                .Append("</span>");
+            builder.Append("</div>");
+
+            builder.Append("<div class=\"cf-dochead-eyebrow\">").Append(Escape(sharedLabel)).Append("</div>");
+            builder.Append("<div class=\"cf-dochead-title\">").Append(Escape(title)).Append("</div>");
+
+            builder.Append("<div class=\"cf-dochead-chips\">");
+            builder.Append("<span class=\"cf-dochead-chip cf-dochead-chip-accent\">")
+                .Append(Escape(providerLabel))
+                .Append("</span>");
+            builder.Append("<span class=\"cf-dochead-chip\">")
+                .Append(Escape($"{messages.Count} messages"))
+                .Append("</span>");
+            if (questionCount > 0)
+            {
+                builder.Append("<span class=\"cf-dochead-chip\">")
+                    .Append(Escape($"{questionCount} questions"))
+                    .Append("</span>");
+            }
+
+            builder.Append("</div>");
+            builder.Append("</div>"); // hero
+
+            // Shared link + export stamp: the two facts a reader needs to trace the PDF back
+            // to the conversation it came from.
+            builder.Append("<div class=\"cf-dochead-metarow\">");
+            if (!string.IsNullOrWhiteSpace(sharedUrl))
+            {
+                builder.Append("<span class=\"cf-dochead-meta-item\">");
+                builder.Append("<span class=\"cf-dochead-meta-label\">Source</span>");
+                builder.Append("<a class=\"cf-dochead-link\" href=\"").Append(Escape(sharedUrl)).Append("\">")
+                    .Append(Escape(sharedUrl)).Append("</a>");
+                builder.Append("</span>");
+            }
+
+            builder.Append("<span class=\"cf-dochead-meta-item\">");
+            builder.Append("<span class=\"cf-dochead-meta-label\">Exported</span>");
+            builder.Append("<span class=\"cf-dochead-meta-value\">")
+                .Append(Escape(exported.ToString("MMM dd, yyyy \u2022 HH:mm")))
+                .Append("</span>");
             builder.Append("</span>");
             builder.Append("</div>");
-            builder.Append("<span class=\"cf-dochead-meta\">")
-                .Append(Escape($"{messages.Count} messages  |  {DateTime.Now:MMM dd, yyyy \u2022 HH:mm}"))
-                .Append("</span>");
-            builder.Append("</div>");
-            builder.Append("<div class=\"cf-dochead-rule\"></div>");
+
+            builder.Append("<div class=\"cf-dochead-strip\"></div>");
             builder.Append("</div>");
 
             // ---------------------------------------------------------- conversation outline
@@ -100,7 +166,8 @@ namespace ChatGptToPdf.API.Services.Helpers
                 .Append(PrintIcons.Svg("sparkles", 10f))
                 .Append("</span>");
             builder.Append("<span class=\"cf-outline-titles\">");
-            builder.Append("<span class=\"cf-outline-title\">Conversation Outline</span>");
+            builder.Append("<span class=\"cf-outline-kicker\">in this document</span>");
+            builder.Append("<span class=\"cf-outline-title\">Conversation outline</span>");
             builder.Append("<span class=\"cf-outline-sub\">Click any question to jump straight to it</span>");
             builder.Append("</span>");
             builder.Append("<span class=\"cf-outline-count\">")
@@ -123,7 +190,10 @@ namespace ChatGptToPdf.API.Services.Helpers
 
             static string BuildOutlineTitle(string content)
             {
-                var title = OutlineTitleCleanup.Replace(content ?? string.Empty, string.Empty);
+                var title = OutlineCodeFence.Replace(content ?? string.Empty, " ");
+                title = OutlineLinkTarget.Replace(title, "$1");
+                title = OutlineLeadingMarker.Replace(title, string.Empty);
+                title = title.Replace("`", string.Empty).Replace("**", string.Empty);
                 title = Regex.Replace(title, @"\s+", " ").Trim();
 
                 if (string.IsNullOrWhiteSpace(title))
@@ -156,13 +226,16 @@ namespace ChatGptToPdf.API.Services.Helpers
 
 html, body {{
   margin: 0;
-  padding: 9pt 12pt 12pt;
+  /* Chromium owns the page margins; the body only adds the inner breathing room that
+     keeps text off the recurring page frame. No bottom padding: together with the last
+     message's cleared margin it produced a trailing blank page. */
+  padding: 3pt 6pt 0;
   /* typographic fragmentation control: no single stray line at page top/bottom */
-  orphans: 3;
-  widows: 3;
+  orphans: 2;
+  widows: 2;
   font-family: 'Inter', 'Segoe UI', 'SF Pro Display', Roboto, 'Helvetica Neue', Arial, Calibri, sans-serif;
-  font-size: 10.5pt;
-  line-height: 1.5;
+  font-size: 10pt;
+  line-height: 1.45;
   color: {theme.TextSecondary};
   -webkit-font-smoothing: antialiased;
 }}
@@ -185,7 +258,20 @@ img {{ max-width: 100%; }}
   display: inline-block;
 }}
 .cf-dochead-meta b, .cf-dochead-meta .strong {{ color: {theme.TextSecondary}; font-weight: 700; }}
-.cf-dochead-rule {{ margin-top: 10pt; border: 0; border-top: 1pt solid {borderLight}; margin-bottom: 10pt; }}
+.cf-dochead-metarow {{
+  display: flex; flex-wrap: wrap; gap: 6pt 14pt; margin-top: 8pt;
+}}
+.cf-dochead-meta-item {{ display: flex; align-items: baseline; gap: 5pt; min-width: 0; }}
+.cf-dochead-meta-label {{
+  font-size: 7pt; font-weight: 700; letter-spacing: 0.4pt; text-transform: uppercase;
+  color: {textMuted};
+}}
+.cf-dochead-meta-value {{ font-size: 8pt; color: {theme.TextSecondary}; }}
+.cf-dochead-link {{
+  font-size: 8pt; color: {theme.PrimaryDark}; text-decoration: underline;
+  overflow-wrap: anywhere; word-break: break-all;
+}}
+.cf-dochead-rule {{ margin-top: 9pt; border: 0; border-top: 1pt solid {borderLight}; margin-bottom: 10pt; }}
 
 .cf-brand {{
   flex: 0 0 26pt; width: 26pt; height: 26pt; background: {theme.AccentPrimary};
@@ -201,7 +287,9 @@ img {{ max-width: 100%; }}
   background: linear-gradient(180deg, {theme.PrimaryLight} 0%, #ffffff 40%);
   border: 1pt solid {theme.TableHeaderRule}; border-radius: 12pt;
   padding: 13pt; margin-bottom: 16pt;
-  break-inside: avoid;
+  /* A long table of contents may split; its rows may not. Avoiding the whole card
+     would push it to the next page and leave page 1 half empty. */
+  break-inside: auto;
 }}
 .cf-outline-head {{ display: flex; align-items: center; gap: 9pt; padding-bottom: 10pt; }}
 .cf-outline-titles {{ flex: 1 1 auto; display: flex; flex-direction: column; }}
@@ -235,16 +323,26 @@ img {{ max-width: 100%; }}
    literal: the stylesheet is rendered by Stylesheet(theme), which owns its own palette. */
 .cf-pageframe {{
   position: fixed; top: 0; right: 0; bottom: 0; left: 0;
-  border: 1.3pt solid #C0C3C9;
-  border-radius: 14pt;
+  border: 1.1pt solid #C0C3C9;
+  border-radius: 10pt;
   pointer-events: none;
+  /* never let the frame sit over the printable content edges */
+  margin: 0;
 }}
 
 /* ---------- messages ---------- */
 .cf-msg {{
   border: 1pt solid {borderLight}; border-radius: 12pt;
-  padding: 12pt 15pt; margin-bottom: 14pt;
+  padding: 11pt 14pt; margin-bottom: 12pt;
+  /* Long messages must continue across pages: avoiding the break inside a whole
+     message is what trapped content and produced blank pages. */
+  break-inside: auto;
+  overflow: visible;
+  max-height: none;
 }}
+.cf-msg:last-child {{ margin-bottom: 0; }}
+/* short message keeps its bubble together */
+.cf-msg.cf-msg-short {{ break-inside: avoid; }}
 .cf-user {{
   background: linear-gradient(180deg, {theme.PrimaryLight} 0%, {theme.BorderSubtle} 100%);
   border-color: {theme.TableHeaderRule};
@@ -278,7 +376,9 @@ img {{ max-width: 100%; }}
 .cf-msg-body > .c-h1:first-child, .cf-msg-body > .c-h2:first-child, .cf-msg-body > .c-h3:first-child {{ padding-top: 0; }}
 
 /* ---------- text ---------- */
-.cf-p {{ margin: 0 0 5.5pt 0; text-align: justify; text-justify: inter-word; hyphens: auto; }}
+.cf-p {{
+  margin: 0 0 4.5pt 0; text-align: justify; text-justify: inter-word; hyphens: auto;
+}}
 .cf-p:last-child {{ margin-bottom: 0; }}
 .cf-center {{ text-align: center; }}
 .cf-muted {{ color: {textMuted}; }}
@@ -298,8 +398,9 @@ img {{ max-width: 100%; }}
 
 /* ---------- headings: branded hierarchy across three levels ---------- */
 .c-h1 {{
-  padding-top: 12pt; padding-bottom: 3pt; font-size: 16pt; font-weight: 800;
+  padding-top: 10pt; padding-bottom: 2pt; font-size: 15pt; font-weight: 800;
   line-height: 1.25; color: {theme.TextPrimary}; letter-spacing: -0.2pt;
+  break-after: avoid;
 }}
 .c-h1-bar {{
   width: 54pt; height: 3.5pt; margin-top: 4pt;
@@ -307,14 +408,16 @@ img {{ max-width: 100%; }}
   border-radius: 2pt;
 }}
 .c-h2 {{
-  padding-top: 10pt; padding-bottom: 5pt;
+  padding-top: 8pt; padding-bottom: 4pt;
   border-left: 3pt solid {theme.AccentPrimary}; padding-left: 11pt;
   font-size: 13.5pt; font-weight: 700; line-height: 1.3;
   color: {theme.PrimaryDark};
+  break-after: avoid;
 }}
 .c-h3 {{
-  padding-top: 8pt; padding-bottom: 3pt; font-size: 11.5pt; font-weight: 700;
+  padding-top: 6pt; padding-bottom: 2pt; font-size: 11pt; font-weight: 700;
   color: {theme.TextPrimary};
+  break-after: avoid;
 }}
 
 /* ---------- blockquote: soft tinted callout ---------- */
@@ -326,7 +429,7 @@ img {{ max-width: 100%; }}
 }}
 
 /* ---------- lists ---------- */
-.c-listitem {{ display: flex; align-items: flex-start; gap: 5pt; padding-bottom: 4pt; }}
+.c-listitem {{ display: flex; align-items: flex-start; gap: 5pt; padding-bottom: 3pt; }}
 .c-listmark {{ flex: 0 0 20pt; text-align: right; font-weight: 700; padding-top: 1pt; line-height: 1.5; }}
 .c-listtext {{ flex: 1 1 auto; }}
 
@@ -343,6 +446,7 @@ img {{ max-width: 100%; }}
 .c-code-head {{
   background: {theme.CodeHeaderBg}; border-radius: 7pt 7pt 0 0;
   padding: 5pt 12pt; display: flex; align-items: center; gap: 7pt;
+  break-after: avoid;
 }}
 .c-code-dot {{ flex: 0 0 6pt; width: 6pt; height: 6pt; border-radius: 3pt; background: {theme.AccentPrimary}; }}
 .c-code-lang {{ flex: 1 1 auto; font-size: 8pt; font-weight: 700; color: {theme.CodeTextColor}; }}
@@ -371,6 +475,7 @@ img {{ max-width: 100%; }}
 .c-table {{
   margin: 9pt 0; border-collapse: collapse; width: 100%;
   border: 1pt solid {theme.TableRule};
+  break-inside: auto;
 }}
 /* Long tables split at row boundaries; the header row repeats on every fragment. */
 .c-table thead {{ display: table-header-group; }}
@@ -547,20 +652,310 @@ a, .c-code-text {{ overflow-wrap: anywhere; word-break: normal; }}
         }
 
         /// <summary>
-        /// The Chromium recurring page footer: a restrained centered page number. No branding,
-        /// no logos - the page frame carries the structure around it.
+        /// The 2026 editorial layer applied on top of the base print rules: a paper-warm canvas,
+        /// a branded gradient signature, a hero document header, squared avatar chips and
+        /// airy ruled cards. Only paint and spacing are touched here - the fragmentation rules
+        /// that keep long conversations from producing blank pages stay in <see cref="Stylesheet"/>.
+        /// </summary>
+        private static string EditorialCss(MarkdownTheme theme)
+        {
+            var accent = theme.AccentPrimary;
+            var accent2 = theme.AccentSecondary;
+            var accent3 = theme.AccentTertiary;
+            var accentDark = theme.PrimaryDark;
+            var ink = theme.TextPrimary;
+            var body = theme.TextSecondary;
+            var muted = theme.TextMuted;
+            var rule = theme.BorderLight;
+            var soft = theme.BorderSubtle;
+            var tint = theme.PrimaryLight;
+            var display = "'Bahnschrift', 'Segoe UI Variable Display', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
+            var mono = "'Cascadia Mono', 'Cascadia Code', Consolas, 'Courier New', monospace";
+
+            return ($@"
+/* ============================================================
+   2026 editorial refresh - paper, ink, one loud accent
+   ============================================================ */
+html, body {{ background: #FFFDF7; }}
+html, body {{ font-size: 10pt; line-height: 1.6; color: {body}; }}
+
+/* recurring frame: warm hairline + a printed gradient signature on every page */
+.cf-pageframe {{
+  border: 0.9pt solid {rule};
+  border-radius: 16pt;
+  overflow: hidden;
+  /* The gradient signature is the frame's own background: Chromium reliably repeats a
+     fixed element's background and border on every printed page, while a ::before child
+     only painted on page one. */
+  background-image: linear-gradient(90deg, {accent} 0%, {accent2} 55%, {accent3} 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 3.2pt;
+  background-position: left top;
+}}
+
+/* ---------- page 1 hero ---------- */
+.cf-dochead {{ border-bottom: 0; padding-bottom: 0; }}
+.cf-dochead-hero {{
+  background: linear-gradient(158deg, {tint} 0%, #FFFFFF 58%);
+  border: 0.9pt solid {rule};
+  border-radius: 16pt;
+  padding: 15pt 17pt 16pt;
+}}
+.cf-dochead-top {{ display: flex; align-items: center; justify-content: space-between; gap: 10pt; }}
+.cf-dochead-brand {{ display: flex; align-items: center; gap: 7pt; }}
+.cf-dochead-wordmark {{
+  font-family: {display}; font-size: 10pt; font-weight: 800;
+  letter-spacing: -0.3pt; color: {ink};
+}}
+.cf-dochead-badge {{
+  font-family: {mono}; font-size: 6pt; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 1pt; color: {muted};
+  border: 0.8pt solid {rule}; border-radius: 6pt; padding: 2pt 5pt 1.5pt;
+  background: #FFFFFF;
+}}
+.cf-dochead-kind {{
+  font-family: {mono}; font-size: 6.5pt; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 1.4pt; color: {muted};
+}}
+.cf-dochead-eyebrow {{
+  margin-top: 17pt;
+  font-family: {mono}; font-size: 7pt; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 1.5pt; color: {accentDark};
+}}
+.cf-dochead-title {{
+  margin-top: 5pt;
+  font-family: {display}; font-size: 22pt; font-weight: 800;
+  line-height: 1.06; letter-spacing: -0.8pt; color: {ink};
+  overflow-wrap: anywhere;
+}}
+.cf-dochead-chips {{ display: flex; flex-wrap: wrap; gap: 5pt; margin-top: 13pt; }}
+.cf-dochead-chip {{
+  font-family: {display}; font-size: 7.5pt; font-weight: 600;
+  color: {body}; background: #FFFFFF; border: 0.8pt solid {rule};
+  border-radius: 10pt; padding: 3pt 9pt;
+}}
+.cf-dochead-chip-accent {{
+  background: {accent}; border-color: {accent}; color: #17170C; font-weight: 700;
+}}
+.cf-dochead-metarow {{ display: flex; flex-wrap: wrap; gap: 5pt 16pt; margin-top: 11pt; }}
+.cf-dochead-meta-label {{
+  font-family: {mono}; font-size: 6.2pt; font-weight: 700;
+  letter-spacing: 1pt; text-transform: uppercase; color: {muted};
+}}
+.cf-dochead-meta-value {{ font-size: 8pt; color: {body}; }}
+.cf-dochead-link {{ font-size: 8pt; color: {accentDark}; text-decoration: none; border-bottom: 0.7pt solid {rule}; }}
+.cf-dochead-strip {{
+  height: 4pt; border-radius: 3pt; margin: 12pt 1pt 18pt;
+  background: linear-gradient(90deg, {accent} 0%, {accent2} 52%, {accent3} 100%);
+}}
+
+.cf-brand {{
+  flex: 0 0 21pt; width: 21pt; height: 21pt; border-radius: 6pt;
+  background: {accent}; color: #17170C;
+  display: flex; align-items: center; justify-content: center;
+}}
+.cf-brand-small {{ flex: 0 0 19pt; width: 19pt; height: 19pt; border-radius: 6pt; }}
+
+/* ---------- outline ---------- */
+.cf-outline {{
+  background: #FFFFFF;
+  border: 0.9pt solid {rule};
+  border-radius: 16pt;
+  padding: 14pt 15pt 15pt;
+  margin-bottom: 18pt;
+}}
+.cf-outline-head {{ display: flex; align-items: flex-start; gap: 9pt; padding-bottom: 11pt; }}
+.cf-outline-kicker {{
+  font-family: {mono}; font-size: 6.3pt; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 1.4pt; color: {muted};
+}}
+.cf-outline-title {{
+  font-family: {display}; font-size: 13pt; font-weight: 800;
+  letter-spacing: -0.35pt; color: {ink}; margin-top: 1pt;
+}}
+.cf-outline-sub {{ font-size: 7.8pt; color: {muted}; margin-top: 1pt; }}
+.cf-outline-count {{
+  font-family: {mono}; font-size: 6.6pt; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 1pt; color: #FFFFFF; background: {ink};
+  border: 0; border-radius: 9pt; padding: 4pt 8pt;
+}}
+.cf-outline-entry {{
+  background: {soft};
+  border: 0.8pt solid {soft};
+  border-radius: 11pt;
+  padding: 7.5pt 10pt;
+  margin-bottom: 4pt;
+  font-size: 9.2pt; color: {ink};
+}}
+.cf-outline-entry:hover {{ border-color: {accent}; }}
+.cf-outline-num {{
+  flex: 0 0 17pt; width: 17pt; height: 17pt; border-radius: 6pt;
+  background: #FFFFFF; border: 0.8pt solid {rule};
+  color: {accentDark}; font-family: {display}; font-size: 7.5pt; font-weight: 700;
+}}
+.cf-outline-label {{ line-height: 1.35; }}
+
+/* ---------- message cards ---------- */
+.cf-msg {{
+  border: 0.9pt solid {rule};
+  border-left-width: 3pt;
+  border-radius: 6pt 15pt 15pt 6pt;
+  padding: 12pt 15pt;
+  margin-bottom: 13pt;
+}}
+.cf-user {{
+  background: {tint};
+  border-color: {theme.TableHeaderRule};
+  border-left-color: {accent};
+}}
+.cf-assistant {{ background: #FFFFFF; border-left-color: {accent2}; }}
+.cf-msg-head {{
+  gap: 8pt; padding-bottom: 8pt;
+  /* Chromium honours break-after on flex containers unevenly; an explicit avoid-page
+     plus a guard on the first body child keeps the speaker row from stranding alone
+     at the bottom of a page. */
+  break-after: avoid-page; break-inside: avoid;
+}}
+.cf-msg-body > *:first-child {{ break-before: avoid-page; }}
+.cf-avatar {{
+  flex: 0 0 20pt; width: 20pt; height: 20pt; border-radius: 6pt;
+  box-shadow: none; font-size: 9pt;
+}}
+.cf-avatar-user {{ background: {ink}; color: #FFFFFF; }}
+.cf-avatar-assistant {{ background: {accent}; color: #17170C; }}
+.cf-author {{
+  font-family: {display}; font-size: 8.6pt; font-weight: 800;
+  text-transform: uppercase; letter-spacing: 0.9pt; color: {ink};
+}}
+.cf-model-badge {{
+  font-family: {mono}; font-size: 6.4pt; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.6pt; color: {accentDark};
+  background: #FFFFFF; border: 0.7pt solid {rule};
+  border-radius: 8pt; padding: 2pt 6pt;
+}}
+.cf-timestamp {{
+  font-family: {mono}; font-size: 6.4pt; letter-spacing: 0.4pt; color: {muted};
+}}
+
+/* ---------- prose ---------- */
+.cf-p {{ text-align: left; hyphens: manual; margin-bottom: 6pt; }}
+.c-h1 .cf-code-inline, .c-h2 .cf-code-inline, .c-h3 .cf-code-inline {{
+  font-size: 0.82em; border-radius: 5pt; padding: 0.5pt 4pt;
+}}
+.cf-mdlink, .cf-link a {{ color: {accentDark}; text-decoration: none; border-bottom: 0.6pt solid {rule}; }}
+.cf-code-inline {{
+  background: {theme.InlineCodeBg}; color: {theme.InlineCodeText};
+  border-radius: 4pt; padding: 0.5pt 3pt; font-size: 9.2pt;
+}}
+.c-h1 {{
+  font-family: {display}; font-size: 16.5pt; font-weight: 800;
+  letter-spacing: -0.5pt; line-height: 1.18; padding-top: 12pt;
+}}
+.c-h1-bar {{
+  width: 44pt; height: 3pt; margin-top: 5pt; border-radius: 2pt;
+  background: linear-gradient(90deg, {accent}, {accent2});
+}}
+.c-h2 {{
+  font-family: {display}; font-size: 13pt; font-weight: 700;
+  letter-spacing: -0.25pt; line-height: 1.25;
+  color: {ink};
+  border-left: 4pt solid {accent};
+  border-radius: 2pt;
+  padding: 1pt 0 1pt 9pt;
+  margin: 2pt 0 1pt;
+}}
+.c-h3 {{
+  font-family: {display}; font-size: 10.6pt; font-weight: 700;
+  letter-spacing: 0.1pt; color: {ink};
+}}
+.c-quote {{
+  background: {theme.QuoteBg};
+  border-left: 3pt solid {accent2};
+  border-radius: 3pt 12pt 12pt 3pt;
+  padding: 10pt 14pt;
+  font-style: normal;
+  color: {body};
+  font-size: 9.8pt;
+}}
+.c-listmark {{ font-family: {display}; font-weight: 700; color: {ink}; }}
+.c-listitem {{ padding-bottom: 3.5pt; }}
+
+/* ---------- code ---------- */
+.c-code {{ border-radius: 12pt; border: 0.9pt solid {theme.CodeBorder}; }}
+.c-code-head {{ border-radius: 11pt 11pt 0 0; padding: 5.5pt 13pt; }}
+.c-code-dot {{ border-radius: 2pt; width: 7pt; height: 7pt; background: {accent}; }}
+.c-code-lang {{
+  font-family: {mono}; font-size: 6.6pt; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 1pt; color: {theme.CodeTextColor};
+}}
+.c-code-lines {{ font-family: {mono}; font-size: 6.4pt; letter-spacing: 0.5pt; }}
+.c-code-body {{ padding: 8pt 13pt 9pt; }}
+.c-code-text {{ font-size: 8.5pt; line-height: 1.5; }}
+.c-code-lineno {{ font-size: 7.2pt; }}
+
+/* ---------- tables ---------- */
+.c-table {{
+  border: 0.9pt solid {rule};
+  border-radius: 10pt;
+  overflow: hidden;
+  margin: 10pt 0;
+}}
+.c-table th {{
+  background: {theme.TableHeaderBg};
+  color: {theme.TableHeaderText};
+  border: 0; border-bottom: 1pt solid {theme.TableHeaderRule};
+  padding: 8pt 9.5pt;
+  font-family: {display}; font-size: 8.4pt; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.8pt;
+}}
+.c-table td {{
+  border: 0; border-bottom: 0.7pt solid {soft};
+  padding: 7pt 9.5pt; font-size: 9pt; line-height: 1.5;
+}}
+.c-table tr:last-child td {{ border-bottom: 0; }}
+.c-table tr.c-stripe td {{ background: {theme.TableStripe}; }}
+.c-table td.c-first {{ color: {ink}; font-weight: 700; }}
+
+/* ---------- quiz, answers, chips ---------- */
+.c-answer {{
+  background: {accent}; border: 0; color: #17170C;
+  border-radius: 10pt; padding: 5pt 11pt; font-weight: 700;
+}}
+.cf-quiz-qnum {{ background: {accent}; border: 0; color: #17170C; border-radius: 6pt; }}
+.cf-quiz-key {{ border-radius: 5pt; background: #FFFFFF; border: 0.7pt solid {rule}; }}
+.cf-quiz-panel {{ border-radius: 10pt; }}
+.c-button {{ background: #FFFFFF; border: 0.8pt solid {rule}; border-radius: 12pt; }}
+
+/* ---------- images ---------- */
+.c-img img {{ border: 0.9pt solid {rule}; border-radius: 10pt; }}
+.c-img figcaption {{ font-family: {mono}; font-size: 7pt; letter-spacing: 0.4pt; color: {muted}; }}
+");
+        }
+
+        /// <summary>
+        /// The Chromium recurring page footer: a monospaced brand mark on the left and a
+        /// restrained page counter on the right, so every printed page looks designed.
         /// </summary>
         public static string FooterTemplate(string provider)
         {
+            var name = Escape(provider);
+
             return
-                "<div style=\"width:100%;text-align:center;\" class=\"page-footer\">" +
-                "  <span style=\"font-size:8pt;font-family:'Segoe UI',Arial,sans-serif;color:#71717A;\">" +
-                "    Page <span class=\"pageNumber\"></span> of <span class=\"totalPages\"></span>" +
+                "<div class=\"page-footer\">" +
+                "  <span class=\"pf-brand\"><span class=\"pf-dot\"></span>chat2pdf<span class=\"pf-sep\">/</span>" +
+                System.Net.WebUtility.HtmlEncode(name.ToLowerInvariant()) +
                 "  </span>" +
+                "  <span class=\"pf-page\">Page <span class=\"pageNumber\"></span> of <span class=\"totalPages\"></span></span>" +
                 "</div>" +
                 "<style>" +
-                "  .page-footer { line-height: 1; }" +
-                "  .page-footer .pageNumber, .page-footer .totalPages { font-weight: 600; color: #3F3F46; }" +
+                "  .page-footer { display: flex; align-items: center; justify-content: space-between;" +
+                "    width: 100%; padding: 0 7pt; line-height: 1;" +
+                "    font-family: 'Cascadia Mono', Consolas, 'Courier New', monospace;" +
+                "    font-size: 6.8pt; letter-spacing: 0.6pt; text-transform: uppercase; color: #8A887E; }" +
+                "  .pf-brand { display: flex; align-items: center; gap: 5pt; font-weight: 700; color: #3B3B33; }" +
+                "  .pf-dot { display: inline-block; width: 5pt; height: 5pt; border-radius: 2pt; background: #C8F24B; }" +
+                "  .pf-sep { color: #BEBBAE; padding: 0 1pt; }" +
+                "  .page-footer .pageNumber, .page-footer .totalPages { font-weight: 700; color: #3B3B33; }" +
                 "</style>";
         }
 

@@ -124,9 +124,11 @@ namespace ChatGptToPdf.API.Services.Helpers
             IReadOnlyList<ChatMessage> messages,
             MarkdownTheme theme,
             IReadOnlyDictionary<string, byte[]> images,
-            Action<string>? logWarning)
+            Action<string>? logWarning,
+            string? sharedUrl = null,
+            DateTime? exportedAt = null)
         {
-            return RenderDocumentWithDiagnostics(title, provider, messages, theme, images, logWarning).Html;
+            return RenderDocumentWithDiagnostics(title, provider, messages, theme, images, logWarning, sharedUrl, exportedAt).Html;
         }
 
         /// <summary>
@@ -140,12 +142,14 @@ namespace ChatGptToPdf.API.Services.Helpers
             IReadOnlyList<ChatMessage> messages,
             MarkdownTheme theme,
             IReadOnlyDictionary<string, byte[]> images,
-            Action<string>? logWarning)
+            Action<string>? logWarning,
+            string? sharedUrl = null,
+            DateTime? exportedAt = null)
         {
             var discovered = CountImageReferenceOccurrences(messages);
 
             var html = ConversationDocumentHtml.BuildHtml(
-                title, provider, messages, theme, images, logWarning);
+                title, provider, messages, theme, images, logWarning, sharedUrl, exportedAt);
 
             // The fallback counters live in the produced markup, so callers do not need the
             // render context instance to summarize the export.
@@ -210,8 +214,13 @@ namespace ChatGptToPdf.API.Services.Helpers
             var builder = new StringBuilder();
 
             // Quiz detection runs once, ahead of rendering: detection decides what the
-            // conversation establishes, the loop below only presents it.
-            var quizzes = QuizAnswerDetector.Analyze(messages);
+            // conversation establishes, the loop below only presents it. It is a ChatGPT
+            // convention (question + lettered options + a stated answer key); Gemini and Grok
+            // answers routinely use plain numbered lists that look option-shaped, and lifting
+            // those into an "answer" panel would misrepresent ordinary content.
+            IReadOnlyDictionary<int, QuizQuestion> quizzes = provider.Contains("ChatGPT", StringComparison.OrdinalIgnoreCase)
+                ? QuizAnswerDetector.Analyze(messages)
+                : new Dictionary<int, QuizQuestion>();
 
             for (var index = 0; index < messages.Count; index++)
             {
@@ -220,6 +229,12 @@ namespace ChatGptToPdf.API.Services.Helpers
 
                 builder.Append("<div class=\"cf-msg ");
                 builder.Append(isUser ? "cf-user" : "cf-assistant");
+                // Short bubbles stay on one page; long answers are allowed to flow so a
+                // multi-page response never leaves a trapped blank page behind.
+                if ((message.Content?.Length ?? 0) <= 600)
+                {
+                    builder.Append(" cf-msg-short");
+                }
                 builder.Append("\">");
 
                 builder.Append("<div class=\"cf-msg-head\">");
@@ -241,7 +256,9 @@ namespace ChatGptToPdf.API.Services.Helpers
                     builder.Append("<span class=\"cf-model-badge\">");
                     builder.Append(provider.Contains("Gemini", StringComparison.OrdinalIgnoreCase)
                         ? "Gemini 2.0"
-                        : "GPT-4o");
+                        : provider.Contains("Grok", StringComparison.OrdinalIgnoreCase)
+                            ? "Grok"
+                            : "GPT-4o");
                     builder.Append("</span>");
                 }
 
@@ -1576,7 +1593,8 @@ namespace ChatGptToPdf.API.Services.Helpers
         private static void RenderInlineSpans(
             StringBuilder builder,
             string text,
-            RenderContext context)
+            RenderContext context,
+            bool allowEmphasis = true)
         {
             var normalized = NormalizeInlineWhitespace(text);
             var parts = InlineTokenRegex.Split(normalized);
@@ -1602,25 +1620,43 @@ namespace ChatGptToPdf.API.Services.Helpers
 
                 if (part.StartsWith("***") && part.EndsWith("***") && part.Length > 6)
                 {
-                    AppendBoldItalic(builder, part.Substring(3, part.Length - 6), context);
+                    if (!allowEmphasis) { Append(part.Substring(3, part.Length - 6)); }
+                    else AppendBoldItalic(builder, part.Substring(3, part.Length - 6), context);
                 }
                 else if (part.StartsWith("**") && part.EndsWith("**") && part.Length > 4)
                 {
-                    builder.Append("<b style=\"color:").Append(context.Theme.TextPrimary).Append("\">");
-                    Append(part.Substring(2, part.Length - 4));
-                    builder.Append("</b>");
+                    if (!allowEmphasis)
+                    {
+                        Append(part.Substring(2, part.Length - 4));
+                    }
+                    else
+                    {
+                        builder.Append("<b style=\"color:").Append(context.Theme.TextPrimary).Append("\">");
+                        // Emphasis may contain inline code and links; only further emphasis
+                        // markers are treated as text so they never print literally.
+                        RenderInlineSpans(builder, part.Substring(2, part.Length - 4), context, allowEmphasis: false);
+                        builder.Append("</b>");
+                    }
                 }
                 else if (part.StartsWith("~~") && part.EndsWith("~~") && part.Length > 4)
                 {
-                    builder.Append("<span class=\"cf-strike\">");
-                    Append(part.Substring(2, part.Length - 4));
-                    builder.Append("</span>");
+                    if (!allowEmphasis) { Append(part.Substring(2, part.Length - 4)); }
+                    else
+                    {
+                        builder.Append("<span class=\"cf-strike\">");
+                        RenderInlineSpans(builder, part.Substring(2, part.Length - 4), context, allowEmphasis: false);
+                        builder.Append("</span>");
+                    }
                 }
                 else if (part.StartsWith("*") && part.EndsWith("*") && part.Length > 2)
                 {
-                    builder.Append("<i>");
-                    Append(part.Substring(1, part.Length - 2));
-                    builder.Append("</i>");
+                    if (!allowEmphasis) { Append(part.Substring(1, part.Length - 2)); }
+                    else
+                    {
+                        builder.Append("<i>");
+                        RenderInlineSpans(builder, part.Substring(1, part.Length - 2), context, allowEmphasis: false);
+                        builder.Append("</i>");
+                    }
                 }
                 else if (part.StartsWith("`") && part.EndsWith("`") && part.Length > 2)
                 {
@@ -1687,7 +1723,7 @@ namespace ChatGptToPdf.API.Services.Helpers
         private static void AppendBoldItalic(StringBuilder builder, string inner, RenderContext context)
         {
             builder.Append("<b><i>");
-            builder.Append(Escape(inner));
+            RenderInlineSpans(builder, inner, context, allowEmphasis: false);
             builder.Append("</i></b>");
         }
 
@@ -1706,7 +1742,7 @@ namespace ChatGptToPdf.API.Services.Helpers
                         break;
 
                     case MarkdownBlockType.Heading:
-                        AppendHeading(builder, block.Content, block.HeadingLevel);
+                        AppendHeading(builder, block.Content, block.HeadingLevel, context);
                         break;
 
                     case MarkdownBlockType.CodeBlock:
@@ -1734,27 +1770,33 @@ namespace ChatGptToPdf.API.Services.Helpers
             }
         }
 
-        private static void AppendHeading(StringBuilder builder, string text, int level)
+        private static void AppendHeading(StringBuilder builder, string text, int level, RenderContext context)
         {
-            var escaped = Escape(text);
-
+            // Headings go through the inline renderer so `code`, **bold** and links keep their
+            // formatting inside a title. Escaping the raw text left visible backticks in headings
+            // such as "What is a `.csproj` File?".
             if (level == 1)
             {
                 // H1: large title with a short accent bar underneath
-                builder.Append("<div class=\"c-h1 c-keephead\">").Append(escaped)
-                    .Append("<div class=\"c-h1-bar\"></div></div>");
+                builder.Append("<div class=\"c-h1 c-keephead\">");
+                RenderInlineSpans(builder, text, context);
+                builder.Append("<div class=\"c-h1-bar\"></div></div>");
                 return;
             }
 
             if (level == 2)
             {
                 // H2: accent left rule
-                builder.Append("<div class=\"c-h2 c-keephead\">").Append(escaped).Append("</div>");
+                builder.Append("<div class=\"c-h2 c-keephead\">");
+                RenderInlineSpans(builder, text, context);
+                builder.Append("</div>");
                 return;
             }
 
             // H3+
-            builder.Append("<div class=\"c-h3 c-keephead\">").Append(escaped).Append("</div>");
+            builder.Append("<div class=\"c-h3 c-keephead\">");
+            RenderInlineSpans(builder, text, context);
+            builder.Append("</div>");
         }
 
         private static void AppendListItem(StringBuilder builder, MarkdownBlock block, RenderContext context)

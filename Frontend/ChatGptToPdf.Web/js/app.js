@@ -19,13 +19,13 @@ let lastAutoPdfName = '';
 document.addEventListener('DOMContentLoaded', function() {
     console.log('Chat2PDF App initialized');
     
-    // Check for saved theme
-    const savedTheme = localStorage.getItem('theme') || 'light';
+    // Check for saved theme (dark is the house style)
+    const savedTheme = localStorage.getItem('theme') || 'dark';
     document.documentElement.setAttribute('data-theme', savedTheme);
     updateThemeIcon(savedTheme);
     
-    // Auto-focus on link input
-    document.getElementById('shareableLink').focus();
+    // Auto-focus on link input without yanking the page past the hero.
+    document.getElementById('shareableLink').focus({ preventScroll: true });
     
     // Enter key support
     document.getElementById('shareableLink').addEventListener('keydown', function(e) {
@@ -403,9 +403,10 @@ function renderChatPreview(messages) {
     messages.forEach((msg, index) => {
         const isUser = msg.sender === 'User' || msg.sender === 'user';
         const isGemini = previewedLink && (previewedLink.includes('gemini.google.com') || previewedLink.includes('share.gemini.google'));
+        const isGrok = previewedLink && previewedLink.includes('grok.com');
         const senderClass = isUser ? 'message-user' : 'message-assistant';
-        const avatar = isUser ? '👤' : (isGemini ? '✦' : '🤖');
-        const senderName = isUser ? 'You' : (isGemini ? 'Gemini' : 'ChatGPT');
+        const avatar = isUser ? '👤' : (isGemini ? '✦' : (isGrok ? '✕' : '🤖'));
+        const senderName = isUser ? 'You' : (isGemini ? 'Gemini' : (isGrok ? 'Grok' : 'ChatGPT'));
         
         html += `
             <div class="message-bubble ${senderClass}" style="animation-delay: ${index * 0.05}s">

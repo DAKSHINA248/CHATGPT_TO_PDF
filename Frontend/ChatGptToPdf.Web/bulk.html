@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bulk Download - ChatGPT, Gemini &amp; Grok to PDF</title>
+
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+    <!-- Styles -->
+    <link rel="stylesheet" href="css/styles.css" />
+    <link rel="stylesheet" href="css/bulk.css" />
+    <link rel="stylesheet" href="css/responsive.css" />
+    <link rel="stylesheet" href="css/animations.css" />
+</head>
+<body>
+    <div class="atmosphere" aria-hidden="true">
+        <span class="blob blob-a"></span>
+        <span class="blob blob-b"></span>
+        <span class="blob blob-c"></span>
+        <span class="grain"></span>
+    </div>
+    <div class="cursor-glow" aria-hidden="true"></div>
+
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <a class="logo" href="index.html">
+                <span class="logo-mark" aria-hidden="true">↗</span>
+                <span>chat2pdf</span>
+                <span class="badge">beta</span>
+            </a>
+            <nav aria-label="Primary">
+                <a href="index.html">
+                    <i class="fas fa-wand-magic-sparkles"></i>
+                    <span>Convert</span>
+                </a>
+                <a href="history.html">
+                    <i class="fas fa-clock-rotate-left"></i>
+                    <span>History</span>
+                </a>
+                <a href="bulk.html" class="active">
+                    <i class="fas fa-file-zipper"></i>
+                    <span>Bulk</span>
+                </a>
+            </nav>
+            <div class="header-actions">
+                <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle colour theme">
+                    <i class="fas fa-moon"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <section class="bulk-section">
+                <div class="bulk-header">
+                    <div class="header-left">
+                        <h1><i class="fas fa-file-zipper"></i> Bulk Download</h1>
+                        <span class="total-count" id="rowCount">0 rows</span>
+                    </div>
+                    <p class="bulk-hint">
+                        <i class="fas fa-circle-info"></i>
+                        Links are required · names are optional (a name is generated when empty)
+                    </p>
+                </div>
+
+                <div class="bulk-card">
+                    <table class="bulk-table">
+                        <thead>
+                            <tr>
+                                <th class="col-link">Link <span class="required-mark">*</span></th>
+                                <th class="col-name">Name <span class="optional-mark">(optional)</span></th>
+                                <th class="col-actions" aria-label="Row actions"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="bulkRows">
+                            <!-- Rows are added by js/bulk.js -->
+                        </tbody>
+                    </table>
+
+                    <div class="bulk-card-actions">
+                        <button type="button" class="btn btn-secondary" id="addRowBtn" onclick="addRow()">
+                            <i class="fas fa-plus"></i> Add row
+                        </button>
+                        <span class="bulk-spacer"></span>
+                        <button type="button" class="btn btn-primary" id="bulkGenerateBtn" onclick="generateBulk()">
+                            <i class="fas fa-download"></i> Convert all &amp; download ZIP
+                        </button>
+                    </div>
+
+                    <div class="bulk-progress" id="bulkProgress" style="display:none;">
+                        <div class="progress-container">
+                            <div class="progress-bar">
+                                <div class="progress-fill" id="bulkProgressFill" style="width:0%"></div>
+                            </div>
+                            <span class="progress-text" id="bulkProgressText">0%</span>
+                        </div>
+                        <p class="bulk-status-line" id="bulkStatusLine">Waiting…</p>
+                    </div>
+                </div>
+
+                <div class="bulk-note">
+                    <i class="fas fa-layer-group"></i>
+                    Every conversation is also saved to <a href="history.html">History</a>, so you can re-download any single PDF later.
+                </div>
+            </section>
+        </main>
+
+        <!-- Toast Notification -->
+        <div id="toast" class="toast" style="display:none;">
+            <div class="toast-content">
+                <i class="toast-icon"></i>
+                <span class="toast-message"></span>
+            </div>
+            <button class="toast-close" onclick="hideToast()" aria-label="Dismiss">
+                <i class="fas fa-xmark"></i>
+            </button>
+        </div>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>&copy; 2026 chat2pdf · built with <i class="fas fa-heart"></i> by <b><i>SATYOLOGY</i></b></p>
+        </footer>
+    </div>
+
+    <!-- ZIP writer -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <!-- Scripts -->
+    <script src="js/utils/validation.js"></script>
+    <script src="js/utils/fileDownloader.js"></script>
+    <script src="js/api/endpoints.js"></script>
+    <script src="js/bulk.js"></script>
+</body>
+</html>

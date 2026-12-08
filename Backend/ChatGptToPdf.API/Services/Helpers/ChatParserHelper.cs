@@ -456,7 +456,9 @@ namespace ChatGptToPdf.API.Services.Helpers
                 {
                     SenderType = senderType,
                     Content = fullContent,
-                    Timestamp = timestamp ?? DateTime.UtcNow,
+                    // Only a timestamp the source actually carries is kept; inventing
+                    // DateTime.UtcNow printed the export time on every message.
+                    Timestamp = timestamp,
                     MessageId = messageId
                 };
             }
@@ -689,12 +691,12 @@ namespace ChatGptToPdf.API.Services.Helpers
         /// <summary>
         /// Collapses ChatGPT streaming replay artifacts. Long assistant answers stream
         /// incrementally and the payload contains several snapshots of the same turn: full
-        /// replays, interior slices that start at a section boundary, and suffix fragments
-        /// that end at the stream's last position. When the decoder emits each snapshot as a
-        /// separate "message" the PDF prints the same answer content over and over. A snapshot
-        /// relates to another when the two share a long verbatim run (800+ characters) in
-        /// either direction — as a prefix, an interior slice, or a shared ending — which never
-        /// occurs between genuinely distinct assistant turns. Collapse keeps the snapshot with
+        /// replays, interior slices that start at a section boundary, and suffix fragments
+        /// that end at the stream's last position. When the decoder emits each snapshot as a
+        /// separate "message" the PDF prints the same answer content over and over. A snapshot
+        /// relates to another when the two share a long verbatim run (800+ characters) in
+        /// either direction — as a prefix, an interior slice, or a shared ending — which never
+        /// occurs between genuinely distinct assistant turns. Collapse keeps the snapshot with
         /// the most content per turn; user turns break the chain.
         /// </summary>
         public static List<ChatMessage> CollapseStreamingReplays(List<ChatMessage> messages)
@@ -1176,7 +1178,7 @@ namespace ChatGptToPdf.API.Services.Helpers
             {
                 SenderType = GetSenderType(element),
                 Content = InjectJsonComponentImages(element, GetMessageText(element)),
-                Timestamp = GetTimestamp(element) ?? DateTime.UtcNow,
+                Timestamp = GetTimestamp(element),
                 MessageId = GetStringProperty(element, "id")
             };
         }
@@ -1283,7 +1285,7 @@ namespace ChatGptToPdf.API.Services.Helpers
                 {
                     var unix = value.TryGetInt64(out var whole)
                         ? whole
-                        : (long)Math.Floor(element.GetDouble());
+                        : (long)Math.Floor(value.GetDouble());
 
                     if (unix > 1_000_000_000_000)
                     {
@@ -1353,7 +1355,7 @@ namespace ChatGptToPdf.API.Services.Helpers
                                 _ => SenderType.System
                             },
                             Content = content,
-                            Timestamp = DateTime.UtcNow
+                            Timestamp = null
                         });
                     }
                 }
@@ -1376,7 +1378,7 @@ namespace ChatGptToPdf.API.Services.Helpers
                             {
                                 SenderType = isUser ? SenderType.User : SenderType.Assistant,
                                 Content = text,
-                                Timestamp = DateTime.UtcNow
+                                Timestamp = null
                             });
                         }
                     }
@@ -1556,7 +1558,7 @@ namespace ChatGptToPdf.API.Services.Helpers
                         ? SenderType.User
                         : SenderType.Assistant,
                     Content = content,
-                    Timestamp = DateTime.UtcNow
+                    Timestamp = null
                 });
             }
 

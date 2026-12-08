@@ -3,14 +3,12 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ChatGPT to PDF Converter</title>
-    
+    <meta name="description" content="Turn ChatGPT, Gemini and Grok shared conversations into clean, print-ready PDFs." />
+    <title>chat2pdf — ChatGPT, Gemini &amp; Grok to PDF</title>
+
     <!-- Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-    
-    <!-- Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    
+
     <!-- Styles -->
     <link rel="stylesheet" href="css/styles.css" />
     <link rel="stylesheet" href="css/chat-preview.css" />
@@ -18,26 +16,39 @@
     <link rel="stylesheet" href="css/animations.css" />
 </head>
 <body>
+    <!-- Background atmosphere -->
+    <div class="atmosphere" aria-hidden="true">
+        <span class="blob blob-a"></span>
+        <span class="blob blob-b"></span>
+        <span class="blob blob-c"></span>
+        <span class="grain"></span>
+    </div>
+    <div class="cursor-glow" aria-hidden="true"></div>
+
     <div class="app-container">
         <!-- Header -->
         <header class="header">
-            <div class="logo">
-                <i class="fas fa-robot"></i>
-                <span>Chat2PDF</span>
-                <span class="badge">Beta</span>
-            </div>
-            <nav>
+            <a class="logo" href="index.html">
+                <span class="logo-mark" aria-hidden="true">↗</span>
+                <span>chat2pdf</span>
+                <span class="badge">beta</span>
+            </a>
+            <nav aria-label="Primary">
                 <a href="index.html" class="active">
-                    <i class="fas fa-plus-circle"></i>
-                    <span>New</span>
+                    <i class="fas fa-wand-magic-sparkles"></i>
+                    <span>Convert</span>
                 </a>
                 <a href="history.html">
-                    <i class="fas fa-history"></i>
+                    <i class="fas fa-clock-rotate-left"></i>
                     <span>History</span>
+                </a>
+                <a href="bulk.html">
+                    <i class="fas fa-file-zipper"></i>
+                    <span>Bulk</span>
                 </a>
             </nav>
             <div class="header-actions">
-                <button class="theme-toggle" onclick="toggleTheme()">
+                <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle colour theme">
                     <i class="fas fa-moon"></i>
                 </button>
             </div>
@@ -45,45 +56,74 @@
 
         <!-- Main Content -->
         <main class="main-content">
-            <div class="converter-section">
-                <!-- Hero Section -->
-                <div class="hero-section">
-                    <h1>Convert ChatGPT Chats to PDF</h1>
-                    <p>Paste your ChatGPT shareable link and get a beautifully formatted PDF</p>
+            <!-- Hero -->
+            <section class="hero">
+                <span class="hero-eyebrow">
+                    <span class="dot"></span>
+                    chatgpt · gemini · grok
+                </span>
+                <h1 class="hero-title">
+                    <span class="line">turn any chat</span>
+                    <span class="line">into a <em>print-perfect</em></span>
+                    <span class="line">pdf <span class="spark">✳</span></span>
+                </h1>
+                <p class="hero-sub">
+                    Paste a shared conversation link. Get the whole thing back as a tidy, typeset
+                    document — headings, tables, code and all. No screenshots, no copy-paste soup.
+                </p>
+                <div class="hero-chips">
+                    <span class="chip"><i class="fas fa-bolt"></i> one link, one pdf</span>
+                    <span class="chip"><i class="fas fa-file-lines"></i> A4 print-ready</span>
+                    <span class="chip"><i class="fas fa-lock"></i> stays on this server</span>
                 </div>
+            </section>
 
+            <!-- Marquee -->
+            <div class="marquee" aria-hidden="true">
+                <div class="marquee-track">
+                    <span>paste the link</span><span>preview every message</span><span>export a real pdf</span>
+                    <span>code blocks stay code</span><span>tables stay tables</span>
+                </div>
+                <div class="marquee-track">
+                    <span>paste the link</span><span>preview every message</span><span>export a real pdf</span>
+                    <span>code blocks stay code</span><span>tables stay tables</span>
+                </div>
+            </div>
+
+            <div class="converter-section">
                 <!-- Input Section -->
                 <div class="input-section">
                     <div class="input-card">
                         <div class="input-header">
                             <div class="step-indicator">
-                                <span class="step-number">1</span>
-                                <span class="step-label">Enter Shareable Link</span>
+                                <span class="step-number">01</span>
+                                <span class="step-label">Drop a shared conversation link</span>
                             </div>
                             <p class="input-hint">
-                                <i class="fas fa-info-circle"></i>
-                                Get your shareable link from ChatGPT by clicking the share button
+                                <i class="fas fa-circle-info"></i>
+                                find it under “Share” in ChatGPT, Gemini or Grok
                             </p>
                         </div>
 
                         <div class="input-group">
                             <div class="input-wrapper">
                                 <i class="fas fa-link input-icon"></i>
-                                <input 
-                                    type="url" 
-                                    id="shareableLink" 
-                                    placeholder="https://chat.openai.com/share/..." 
+                                <input
+                                    type="url"
+                                    id="shareableLink"
+                                    placeholder="https://chatgpt.com/share/…"
                                     class="link-input"
-                                    autofocus
+                                    aria-label="Shared conversation link"
                                 />
                             </div>
                             <div class="input-wrapper">
-                                <i class="fas fa-file-pdf input-icon"></i>
-                                <input 
-                                    type="text" 
-                                    id="pdfName" 
-                                    placeholder="PDF Name (optional)" 
+                                <i class="fas fa-tag input-icon"></i>
+                                <input
+                                    type="text"
+                                    id="pdfName"
+                                    placeholder="File name (optional)"
                                     class="name-input"
+                                    aria-label="PDF file name"
                                 />
                             </div>
                         </div>
@@ -93,7 +133,7 @@
                                 <i class="fas fa-eye"></i> Preview
                             </button>
                             <button onclick="generatePDF()" class="btn btn-primary" id="generateBtn">
-                                <i class="fas fa-file-pdf"></i> Generate PDF
+                                <i class="fas fa-arrow-down-to-line"></i> Generate PDF
                             </button>
                         </div>
                     </div>
@@ -103,8 +143,8 @@
                 <div id="loadingState" class="loading-state" style="display:none;">
                     <div class="loading-content">
                         <div class="spinner"></div>
-                        <h3>Processing Your Conversation</h3>
-                        <p id="loadingStatus">Fetching chat data...</p>
+                        <h3>Brewing your pdf…</h3>
+                        <p id="loadingStatus">Fetching chat data…</p>
                         <div class="progress-container">
                             <div class="progress-bar">
                                 <div class="progress-fill" id="progressFill"></div>
@@ -117,11 +157,11 @@
                 <!-- Chat Preview -->
                 <div id="chatPreview" class="chat-preview-container" style="display:none;">
                     <div class="preview-header">
-                        <h3><i class="fas fa-comments"></i> Chat Preview</h3>
+                        <h3><i class="fas fa-comments"></i> Preview</h3>
                         <div class="preview-actions">
                             <span class="message-count" id="messageCount">0 messages</span>
                             <button onclick="clearPreview()" class="btn-icon" title="Clear preview">
-                                <i class="fas fa-times"></i>
+                                <i class="fas fa-xmark"></i>
                             </button>
                         </div>
                     </div>
@@ -133,22 +173,13 @@
                 <!-- Empty State -->
                 <div id="emptyState" class="empty-state">
                     <div class="empty-state-content">
-                        <i class="fas fa-comment-dots"></i>
-                        <h3>No Chat Loaded</h3>
-                        <p>Paste a ChatGPT shareable link above to preview and convert</p>
+                        <i class="fas fa-feather-pointed"></i>
+                        <h3>Nothing loaded yet</h3>
+                        <p>Paste a link above and hit Preview to see the conversation exactly as it will print.</p>
                         <div class="empty-state-tips">
-                            <div class="tip">
-                                <i class="fas fa-check-circle"></i>
-                                <span>Click "Share" in ChatGPT</span>
-                            </div>
-                            <div class="tip">
-                                <i class="fas fa-check-circle"></i>
-                                <span>Copy the shareable link</span>
-                            </div>
-                            <div class="tip">
-                                <i class="fas fa-check-circle"></i>
-                                <span>Paste it here and click Preview</span>
-                            </div>
+                            <div class="tip"><i class="fas fa-check"></i> <span>Open the conversation’s Share menu</span></div>
+                            <div class="tip"><i class="fas fa-check"></i> <span>Copy the public link</span></div>
+                            <div class="tip"><i class="fas fa-check"></i> <span>Paste it, then Preview</span></div>
                         </div>
                     </div>
                 </div>
@@ -158,18 +189,18 @@
             <div class="features-section">
                 <div class="feature-card">
                     <i class="fas fa-bolt"></i>
-                    <h4>Fast & Easy</h4>
-                    <p>Convert in seconds with one click</p>
+                    <h4>Fast by default</h4>
+                    <p>One paste, one click. Long threads render through the same headless browser used for printing.</p>
                 </div>
                 <div class="feature-card">
-                    <i class="fas fa-palette"></i>
-                    <h4>Beautiful Design</h4>
-                    <p>Professionally formatted PDFs</p>
+                    <i class="fas fa-shapes"></i>
+                    <h4>Looks like a document</h4>
+                    <p>Real headings, tables that repeat their headers, code with language labels, page numbers.</p>
                 </div>
                 <div class="feature-card">
-                    <i class="fas fa-shield-alt"></i>
-                    <h4>Privacy First</h4>
-                    <p>Your data stays secure</p>
+                    <i class="fas fa-shield-halved"></i>
+                    <h4>Nothing leaves the box</h4>
+                    <p>Extraction and rendering run locally. No third-party PDF service, no account, no uploads.</p>
                 </div>
             </div>
         </main>
@@ -180,14 +211,14 @@
                 <i class="toast-icon"></i>
                 <span class="toast-message"></span>
             </div>
-            <button class="toast-close" onclick="hideToast()">
-                <i class="fas fa-times"></i>
+            <button class="toast-close" onclick="hideToast()" aria-label="Dismiss">
+                <i class="fas fa-xmark"></i>
             </button>
         </div>
 
         <!-- Footer -->
         <footer class="footer">
-            <p>&copy; 2026 Chat2PDF. Made with <i class="fas fa-heart" style="color: #ff6b6b;"></i> from <b><i>SATYOLOGY</i></b></p>
+            <p>&copy; 2026 chat2pdf · built with <i class="fas fa-heart"></i> by <b><i>SATYOLOGY</i></b></p>
         </footer>
     </div>
 
@@ -203,5 +234,46 @@
     <script src="js/components/ChatPreview.js"></script>
     <script src="js/components/PdfGenerator.js"></script>
     <script src="js/app.js"></script>
+
+    <!-- Atmosphere: cursor spotlight + scroll reveals -->
+    <script>
+        (function () {
+            const glow = document.querySelector('.cursor-glow');
+            let raf = null;
+
+            function move(x, y) {
+                if (raf) return;
+                raf = requestAnimationFrame(function () {
+                    glow.style.setProperty('--mx', x + 'px');
+                    glow.style.setProperty('--my', y + 'px');
+                    raf = null;
+                });
+            }
+
+            if (window.matchMedia('(pointer: fine)').matches) {
+                document.body.classList.add('has-pointer');
+                window.addEventListener('pointermove', function (event) {
+                    move(event.clientX, event.clientY);
+                }, { passive: true });
+            }
+
+            const targets = document.querySelectorAll('.feature-card');
+            if ('IntersectionObserver' in window) {
+                const observer = new IntersectionObserver(function (entries) {
+                    entries.forEach(function (entry) {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add('is-visible');
+                            observer.unobserve(entry.target);
+                        }
+                    });
+                }, { threshold: 0.2 });
+
+                targets.forEach(function (target) {
+                    target.classList.add('reveal');
+                    observer.observe(target);
+                });
+            }
+        })();
+    </script>
 </body>
 </html>

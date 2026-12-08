@@ -22,8 +22,14 @@ namespace ChatGptToPdf.API.Services.Interfaces
         Task<(List<ChatMessage> Messages, string? ChatName)> ProcessChatLinkWithMetadata(string shareableLink);
         
         /// <summary>
-        /// Validates if a link is a valid ChatGPT shareable link
+        /// Validates if a link is a supported shared conversation URL (ChatGPT, Gemini or Grok).
         /// </summary>
         bool IsValidChatGptLink(string link);
+
+        /// <summary>
+        /// Display name of the provider a share link belongs to, as detected from its host and
+        /// path. Used for the document header and the generated file name.
+        /// </summary>
+        string GetProviderName(string link);
     }
 }

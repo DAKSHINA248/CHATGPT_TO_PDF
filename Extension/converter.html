@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>chat2pdf — converter</title>
+  <link rel="stylesheet" href="css/ui.css" />
+  <link rel="stylesheet" href="css/converter.css" />
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-link" viewBox="0 0 24 24">
+      <path d="M10.5 13.5a4 4 0 0 0 5.7 0l2.4-2.4a4 4 0 0 0-5.7-5.7l-1.3 1.3" />
+      <path d="M13.5 10.5a4 4 0 0 0-5.7 0l-2.4 2.4a4 4 0 0 0 5.7 5.7l1.3-1.3" />
+    </symbol>
+    <symbol id="i-file" viewBox="0 0 24 24">
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </symbol>
+    <symbol id="i-download" viewBox="0 0 24 24">
+      <path d="M12 4v10" />
+      <path d="m8 10 4 4 4-4" />
+      <path d="M5 19h14" />
+    </symbol>
+    <symbol id="i-external" viewBox="0 0 24 24">
+      <path d="M14 4h6v6" />
+      <path d="M20 4 11 13" />
+      <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+    </symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24">
+      <path d="M4 7h9" />
+      <path d="M18 7h2" />
+      <path d="M4 17h4" />
+      <path d="M13 17h7" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="10" cy="17" r="2" />
+    </symbol>
+    <symbol id="i-contrast" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" stroke="none" />
+    </symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24">
+      <path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="2.6" />
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="m5 12.5 4.2 4.2L19 7" />
+    </symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24">
+      <path d="M12 8.5v5" />
+      <path d="M12 17.2v.01" />
+      <path d="M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+    </symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24">
+      <path d="M20 12a8 8 0 1 1-2.4-5.7" />
+      <path d="M20 4v5h-5" />
+    </symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24">
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+    </symbol>
+    <symbol id="i-x" viewBox="0 0 24 24">
+      <path d="m6 6 12 12" />
+      <path d="M18 6 6 18" />
+    </symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24">
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+    </symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24">
+      <path d="M12 3.5 13.6 9 19 10.6 13.6 12.2 12 17.7 10.4 12.2 5 10.6 10.4 9Z" />
+      <path d="M18.5 16.5 19 18l1.5.5-1.5.5-.5 1.5-.5-1.5L16.5 19l1.5-.5Z" />
+    </symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24">
+      <path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z" />
+    </symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24">
+      <rect x="4" y="10" width="16" height="10" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+    </symbol>
+    <symbol id="i-file-lines" viewBox="0 0 24 24">
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+      <path d="M8.5 13h7M8.5 16.5h5" />
+    </symbol>
+  </svg>
+
+  <div class="atmosphere" aria-hidden="true">
+    <span class="blob blob-a"></span>
+    <span class="blob blob-b"></span>
+    <span class="blob blob-c"></span>
+  </div>
+
+  <div class="page">
+    <header class="site-header">
+      <a class="brand" href="converter.html" id="brandLink">
+        <span class="logo-mark" aria-hidden="true">↗</span>
+        <span class="brand-name">chat2pdf</span>
+        <span class="brand-badge">ext</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <a class="nav-link is-active" href="converter.html">
+          <svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg>
+          Converter
+        </a>
+        <a class="nav-link" id="apiDocsLink" href="#" target="_blank" rel="noreferrer">
+          <svg class="icon" aria-hidden="true"><use href="#i-external"></use></svg>
+          API docs
+        </a>
+        <button class="nav-link" id="settingsBtn" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg>
+          Settings
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <span class="status" id="apiStatus" data-state="checking" title="Checking the API…" role="status">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="apiStatusText">checking</span>
+        </span>
+        <button class="icon-btn" id="themeBtn" type="button" title="Toggle theme" aria-label="Toggle theme">
+          <svg class="icon" aria-hidden="true"><use href="#i-contrast"></use></svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="hero">
+      <span class="hero-eyebrow">
+        <span class="dot" aria-hidden="true"></span>
+        chatgpt · gemini · grok
+      </span>
+      <h1>turn any chat into a <em>print-perfect</em> pdf <span class="spark">✳</span></h1>
+      <p>
+        Paste a public share link. The API renders the whole conversation — headings, tables,
+        code and images — into a typeset A4 document with page numbers.
+      </p>
+      <div class="hero-chips">
+        <span class="chip"><svg class="icon" aria-hidden="true"><use href="#i-bolt"></use></svg> one link, one pdf</span>
+        <span class="chip"><svg class="icon" aria-hidden="true"><use href="#i-file-lines"></use></svg> A4 print-ready</span>
+        <span class="chip"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg> runs on your API</span>
+      </div>
+    </section>
+
+    <div class="marquee" aria-hidden="true">
+      <div class="marquee-track">
+        <span>paste the link</span><span>preview every message</span><span>export a real pdf</span>
+        <span>code blocks stay code</span><span>tables stay tables</span>
+        <span>paste the link</span><span>preview every message</span><span>export a real pdf</span>
+        <span>code blocks stay code</span><span>tables stay tables</span>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <section class="panel form-panel">
+        <div class="step">
+          <span class="step-number">01</span>
+          <div class="step-copy">
+            <span class="step-label">Drop a shared conversation link</span>
+            <span class="step-hint">Find it under “Share” in ChatGPT, Gemini or Grok.</span>
+          </div>
+        </div>
+
+        <div class="callout is-error" id="apiNotice" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
+          <div>
+            <strong>Can't reach the API.</strong>
+            <span id="apiNoticeText">Start the backend or point the extension at another URL.</span>
+            <div class="notice-actions">
+              <button class="link-btn" id="apiRetryBtn" type="button">Retry</button>
+              <button class="link-btn" id="apiSettingsBtn" type="button">Settings</button>
+            </div>
+          </div>
+        </div>
+
+        <form class="form" id="convertForm" novalidate>
+          <label class="field" for="linkInput">
+            <span class="field-label">
+              <span>Shared conversation link</span>
+              <span class="provider-chip" id="providerChip" hidden>
+                <span class="provider-glyph" aria-hidden="true"></span>
+                <span class="provider-name"></span>
+              </span>
+            </span>
+            <span class="input-wrap">
+              <svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg>
+              <input
+                class="text-input"
+                id="linkInput"
+                type="url"
+                inputmode="url"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="https://chatgpt.com/share/…"
+              />
+            </span>
+            <span class="field-hint" id="linkHint">Paste a public share link from ChatGPT, Gemini or Grok.</span>
+          </label>
+
+          <label class="field" for="nameInput">
+            <span class="field-label">
+              <span>PDF file name</span>
+              <span class="faint mono" id="nameCounter"></span>
+            </span>
+            <span class="input-wrap">
+              <svg class="icon" aria-hidden="true"><use href="#i-file"></use></svg>
+              <input
+                class="text-input"
+                id="nameInput"
+                type="text"
+                maxlength="100"
+                autocomplete="off"
+                placeholder="ChatGPT_Conversation_2026-11-26"
+              />
+            </span>
+          </label>
+
+          <details class="notes" id="notesDetails">
+            <summary>Add a note <span class="faint">(optional)</span></summary>
+            <textarea
+              class="textarea"
+              id="notesInput"
+              maxlength="1000"
+              rows="3"
+              placeholder="Stored with the conversation in the API's history."
+            ></textarea>
+          </details>
+
+          <div class="form-actions">
+            <button class="btn btn-secondary" id="previewBtn" type="button">
+              <svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg>
+              Preview
+            </button>
+            <button class="btn btn-primary" id="generateBtn" type="submit">
+              <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+              Generate PDF
+            </button>
+          </div>
+
+          <p class="run-hint" id="runHint" hidden>
+            You can switch tabs — just keep this tab open until the PDF is saved.
+          </p>
+        </form>
+
+        <section class="card progress-card" id="progressCard" hidden aria-live="polite">
+          <div class="progress-head">
+            <span class="progress-label" id="progressLabel">Working…</span>
+            <span class="progress-pct" id="progressPct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+          <p class="progress-sub" id="progressSub"></p>
+        </section>
+
+        <section class="card error-card" id="errorCard" hidden role="alert">
+          <div class="card-head">
+            <span class="card-title error-title">
+              <svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
+              Couldn't convert
+            </span>
+            <button class="icon-btn" id="dismissErrorBtn" type="button" title="Dismiss" aria-label="Dismiss error">
+              <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+            </button>
+          </div>
+          <div class="card-body">
+            <p class="error-text" id="errorText"></p>
+            <p class="small faint error-hint" id="errorHint"></p>
+            <div class="error-actions">
+              <button class="btn btn-secondary" id="retryBtn" type="button">Try again</button>
+              <button class="link-btn" id="errorSettingsBtn" type="button">Open settings</button>
+            </div>
+          </div>
+        </section>
+
+        <p class="panel-footnote">
+          <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>
+          Extraction and rendering run on your own API. No third-party PDF service.
+        </p>
+      </section>
+
+      <section class="panel preview-panel">
+        <div class="card-head">
+          <span class="card-title">
+            <svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg>
+            <span id="panelTitle">Conversation preview</span>
+          </span>
+          <span class="pill" id="panelCount">0 messages</span>
+        </div>
+
+        <div class="panel-body">
+          <div class="empty panel-empty" id="panelEmpty">
+            <svg class="icon" aria-hidden="true"><use href="#i-spark"></use></svg>
+            <h3>Nothing loaded yet</h3>
+            <p>Paste a link and hit Preview to see every turn exactly as it will print.</p>
+            <div class="tips">
+              <span><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Open the conversation's Share menu</span>
+              <span><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Copy the public link</span>
+              <span><svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg> Paste it, then Preview</span>
+            </div>
+          </div>
+
+          <div class="empty panel-loading" id="panelLoading" hidden>
+            <div class="spinner spinner-lg" aria-hidden="true"></div>
+            <h3 id="panelLoadingTitle">Reading the conversation…</h3>
+            <p id="panelLoadingSub">Scrolling the share page and extracting every message.</p>
+          </div>
+
+          <div class="preview-scroll" id="panelPreview" hidden></div>
+
+          <div class="result-view" id="panelResult" hidden>
+            <div class="result-hero">
+              <div class="result-icon-lg" aria-hidden="true">
+                <svg class="icon"><use href="#i-check"></use></svg>
+              </div>
+              <span class="result-kicker" id="resultKicker">Saved to Downloads</span>
+              <h2 class="result-title" id="resultTitle"></h2>
+              <p class="result-meta" id="resultMeta"></p>
+            </div>
+            <div class="result-actions">
+              <button class="btn btn-primary" id="downloadBtn" type="button">
+                <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                <span class="btn-label">Download again</span>
+              </button>
+              <button class="btn btn-secondary" id="showFolderBtn" type="button" hidden>
+                <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+                Show in folder
+              </button>
+              <button class="link-btn" id="viewPreviewBtn" type="button">View conversation</button>
+            </div>
+            <div class="callout is-acid result-note">
+              <svg class="icon" aria-hidden="true"><use href="#i-file-lines"></use></svg>
+              <span>The PDF also lives on the API, so you can download it again from the library below.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="library" aria-labelledby="libraryTitle">
+      <div class="library-head">
+        <div>
+          <h2 id="libraryTitle">Recent conversions</h2>
+          <p>Saved by this API and remembered in this browser.</p>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="refreshLibraryBtn" type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg>
+          Refresh
+        </button>
+      </div>
+
+      <div class="library-grid" id="libraryGrid"></div>
+      <p class="empty library-empty" id="libraryEmpty" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-file-lines"></use></svg>
+        <span>No conversions yet. The first PDF you generate will appear here.</span>
+      </p>
+    </section>
+
+    <footer class="site-footer">
+      <span>© 2026 chat2pdf · extension for <b>chat2pdf</b></span>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <button class="link-btn" id="footerSettingsBtn" type="button">Settings</button>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <span>runs locally on your API</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span class="toast-icon" aria-hidden="true"></span>
+    <span class="toast-message"></span>
+  </div>
+
+  <script type="module" src="converter.js"></script>
+</body>
+</html>

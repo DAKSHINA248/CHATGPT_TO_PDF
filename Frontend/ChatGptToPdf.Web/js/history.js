@@ -74,9 +74,13 @@ function renderHistory(items) {
     loadingState.style.display = 'none';
     document.getElementById('totalCount').textContent = `${items.length} conversations`;
     
+    // Keep each item's PDF name so the download uses the name the user gave it.
+    window.__historyPdfNames = window.__historyPdfNames || {};
+    
     let html = '';
     
     items.forEach((item, index) => {
+        window.__historyPdfNames[item.id] = item.pdfName;
         const date = new Date(item.createdAt);
         const formattedDate = date.toLocaleDateString('en-US', { 
             month: 'short', 
@@ -219,9 +223,10 @@ function downloadPdf(id) {
             return response.blob();
         })
         .then(blob => {
+            const storedName = (window.__historyPdfNames && window.__historyPdfNames[id]) || `conversation_${id}`;
             const link = document.createElement('a');
             link.href = URL.createObjectURL(blob);
-            link.download = `conversation_${id}.pdf`;
+            link.download = `${storedName}.pdf`;
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);

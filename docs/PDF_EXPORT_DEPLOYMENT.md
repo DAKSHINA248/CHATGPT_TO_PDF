@@ -6,8 +6,17 @@ to deploy it (in particular to Windows/IIS, which is the environment this backen
 ## 1. How it works
 
 ```
-share link ──> ChatService (Playwright fetch + ChatParserHelper parse)
-                     │  List<ChatMessage> (markdown + DIL component markup)
+share link ──> ConversationProviders.TryDetect  (host + share path → provider)
+                     │
+                     ▼
+        IConversationExtractor (Chromium, shared browser, rendered DOM)
+        ├─ ChatGptConversationExtractor
+        ├─ GeminiConversationExtractor
+        └─ GrokConversationExtractor     (scroll + collect, virtualised transcript)
+                     │  List<ChatMessage> (one unit per turn, Markdown content)
+                     │  ChatGPT only: fallback share API JSON → share page HTML → reader proxy
+                     │  every source is cleaned (ConversationContentCleaner)
+                     │  and validated (ConversationValidator) before acceptance
                      ▼
         ChatGptContentParser ..................... component tree (grid/box/row/AsyncImage/…)
                      │
@@ -25,6 +34,31 @@ share link ──> ChatService (Playwright fetch + ChatParserHelper parse)
 
 Key properties:
 
+- One extractor per provider, selected automatically from the submitted URL
+  (`chatgpt.com|chat.openai.com|openai.com`, `gemini.google.com|share.gemini.google`,
+  `grok.com`). After navigation the final URL must still belong to that provider's trusted
+  hosts, so a redirect can move between its own hosts (share.gemini.google →
+  gemini.google.com) but never leave them.
+- Conversation extraction reads the page as Chromium rendered it: each provider's transcript
+  container is scrolled from the first message to the last and turns are converted DOM-aware
+  (code from its `<code>`/`<pre>` element, tables from their rows, images and links
+  preserved, controls, citation chips and hydration comments dropped). Raw page markup cannot
+  reach the PDF.
+  - ChatGPT: `li[data-message-role]` / `[data-message-author-role]` /
+    `article[data-testid^="conversation-turn"]`.
+  - Gemini: `share-turn-viewer` → `user-query-content .query-text` for the prompt and
+    `message-content` for the answer.
+  - Grok: `[data-testid="user-message"]` / `[data-testid="assistant-message"]`, content root
+    `.response-content-markdown`. Grok's transcript is virtualised, so messages are merged by
+    transcript row id while scrolling instead of being read once at the end.
+- Extraction is logged per provider: detected provider, original and final URL, navigation and
+  transcript readiness, rendered turns, scroll rounds, message counts (user/assistant),
+  content blocks, validation result, PDF size/page count and elapsed time. Cookies, tokens and
+  storage are never logged.
+- Every extraction source is validated before use: at least one message, only user and
+  assistant roles, non-empty content, no duplicated ids, and no page markup outside code
+  blocks. A source that fails is skipped (with a warning) and the next is tried; when all
+  fail the request returns a descriptive extraction error instead of an incomplete PDF.
 - The public API contract is unchanged: `POST /api/chat/process` still returns the same DTO,
   and `GET /api/chat/download/{id}` still streams the PDF.
 - All conversation text is HTML-escaped by the renderer; message content can be displayed,
@@ -44,6 +78,13 @@ Key properties:
 
 | Area | Files |
 | --- | --- |
+| Provider detection | `Backend/ChatGptToPdf.API/Services/Extraction/ConversationProvider.cs` |
+| Extractor contract | `Backend/ChatGptToPdf.API/Services/Extraction/IConversationExtractor.cs` |
+| Shared Chromium host | `Backend/ChatGptToPdf.API/Services/Extraction/ChatBrowserHost.cs` |
+| Shared DOM → Markdown | `Backend/ChatGptToPdf.API/Services/Extraction/DomMarkdownScript.cs` |
+| Shared navigation/scroll loop | `Backend/ChatGptToPdf.API/Services/Extraction/RenderedSharePageExtractor.cs` |
+| Provider extractors (rendered DOM) | `ChatGptConversationExtractor.cs`, `GeminiConversationExtractor.cs`, `GrokConversationExtractor.cs` |
+| Content cleaning / validation | `ConversationContentCleaner.cs`, `ConversationValidator.cs` |
 | Rendering entry points | `Backend/ChatGptToPdf.API/Services/Implementations/HtmlPdfGeneratorService.cs` |
 | Browser lifecycle | `Backend/ChatGptToPdf.API/Services/Rendering/PlaywrightPdfEngine.cs` |
 | Content → HTML | `Backend/ChatGptToPdf.API/Services/Helpers/ConversationHtmlRenderer.cs` |
@@ -51,7 +92,7 @@ Key properties:
 | Syntax highlighting | `Backend/ChatGptToPdf.API/Services/Helpers/CodeHighlighter.cs` |
 | Design tokens | `Backend/ChatGptToPdf.API/Services/Helpers/MarkdownTheme.cs` |
 | Parsing (unchanged) | `ChatGptContentParser.cs`, `ChatParserHelper.cs`, `PdfImageFetcher.cs` |
-| Registration | `Program.cs` (PlaywrightPdfEngine singleton + HtmlPdfGeneratorService) |
+| Registration | `Program.cs` (PlaywrightPdfEngine + ChatBrowserHost singletons, three `IConversationExtractor` registrations, HtmlPdfGeneratorService) |
 
 The QuestPDF packages and the obsolete QuestPDF renderer files were removed — conversation
 export was the app's only QuestPDF usage.

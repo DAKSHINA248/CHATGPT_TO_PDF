@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>chat2pdf — settings</title>
+  <link rel="stylesheet" href="css/ui.css" />
+  <link rel="stylesheet" href="css/options.css" />
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-link" viewBox="0 0 24 24">
+      <path d="M10.5 13.5a4 4 0 0 0 5.7 0l2.4-2.4a4 4 0 0 0-5.7-5.7l-1.3 1.3" />
+      <path d="M13.5 10.5a4 4 0 0 0-5.7 0l-2.4 2.4a4 4 0 0 0 5.7 5.7l1.3-1.3" />
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="m5 12.5 4.2 4.2L19 7" />
+    </symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24">
+      <path d="M12 8.5v5" />
+      <path d="M12 17.2v.01" />
+      <path d="M10.3 3.9 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+    </symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24">
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+    </symbol>
+    <symbol id="i-external" viewBox="0 0 24 24">
+      <path d="M14 4h6v6" />
+      <path d="M20 4 11 13" />
+      <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+    </symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24">
+      <path d="M12 3.5 13.6 9 19 10.6 13.6 12.2 12 17.7 10.4 12.2 5 10.6 10.4 9Z" />
+      <path d="M18.5 16.5 19 18l1.5.5-1.5.5-.5 1.5-.5-1.5L16.5 19l1.5-.5Z" />
+    </symbol>
+  </svg>
+
+  <div class="page">
+    <header class="options-header">
+      <a class="brand" href="converter.html">
+        <span class="logo-mark" aria-hidden="true">↗</span>
+        <span class="brand-name">chat2pdf</span>
+        <span class="brand-badge">ext</span>
+      </a>
+      <span class="pill" id="versionPill">v1.0.0</span>
+    </header>
+
+    <main class="options-main">
+      <section class="intro">
+        <h1>Settings</h1>
+        <p>Point the extension at your chat2pdf API and tune how exports behave.</p>
+      </section>
+
+      <section class="option-card" id="connectionCard">
+        <div class="option-card-head">
+          <div>
+            <h2>API connection</h2>
+            <p>Where the extension sends share links for extraction and PDF rendering.</p>
+          </div>
+          <span class="status" id="apiStatus" data-state="checking" role="status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="apiStatusText">checking</span>
+          </span>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="baseUrlInput">API base URL</label>
+          <div class="url-row">
+            <span class="input-wrap">
+              <svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg>
+              <input
+                class="text-input"
+                id="baseUrlInput"
+                type="url"
+                inputmode="url"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="http://localhost:5195"
+              />
+            </span>
+            <button class="btn btn-secondary" id="testBtn" type="button">Test</button>
+          </div>
+          <p class="hint">
+            Default <code>http://localhost:5195</code> — matches the backend's
+            <code>applicationUrl</code>. Include a sub-path if the API is mounted under one.
+          </p>
+          <p class="field-hint is-error" id="baseUrlError" hidden></p>
+        </div>
+
+        <div class="callout is-warn" id="permissionNotice" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-alert"></use></svg>
+          <div>
+            The extension needs permission to call this URL.
+            <button class="link-btn" id="grantBtn" type="button">Grant access</button>
+          </div>
+        </div>
+
+        <div class="test-result" id="testResult" hidden>
+          <svg class="icon" id="testIcon" aria-hidden="true"><use href="#i-check"></use></svg>
+          <div class="test-copy">
+            <strong id="testTitle"></strong>
+            <span id="testDetail"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="option-card">
+        <div class="option-card-head">
+          <div>
+            <h2>Behaviour</h2>
+            <p>What happens after the API finishes rendering.</p>
+          </div>
+        </div>
+
+        <div class="option-row">
+          <div class="option-copy">
+            <span class="option-title">Download automatically</span>
+            <span class="option-desc">Save the PDF as soon as it is ready. Turn off to review the result first.</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="autoDownload" aria-label="Download automatically" />
+            <span aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="option-row">
+          <div class="option-copy">
+            <span class="option-title">Name files from the chat title</span>
+            <span class="option-desc">Read the conversation title from the share page and use it as the file name. You can always edit it.</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="autoName" aria-label="Name files from the chat title" />
+            <span aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="option-row">
+          <div class="option-copy">
+            <span class="option-title">“Save as PDF” button on share pages</span>
+            <span class="option-desc">Show a floating button while you are on a public ChatGPT, Gemini or Grok share page.</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="floatingButton" aria-label="Show the on-page button" />
+            <span aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="option-row">
+          <div class="option-copy">
+            <span class="option-title">Notify when a PDF is ready</span>
+            <span class="option-desc">Show a desktop notification if the converter tab is in the background.</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="notify" aria-label="Notify when a PDF is ready" />
+            <span aria-hidden="true"></span>
+          </label>
+        </div>
+      </section>
+
+      <section class="option-card">
+        <div class="option-card-head">
+          <div>
+            <h2>Appearance</h2>
+            <p>The extension follows the same look as the web app.</p>
+          </div>
+        </div>
+
+        <div class="option-row">
+          <div class="option-copy">
+            <span class="option-title">Theme</span>
+            <span class="option-desc">Dark is the house style. System follows your OS.</span>
+          </div>
+          <div class="segmented" role="radiogroup" aria-label="Theme">
+            <label>
+              <input type="radio" name="theme" value="dark" />
+              <span>Dark</span>
+            </label>
+            <label>
+              <input type="radio" name="theme" value="light" />
+              <span>Light</span>
+            </label>
+            <label>
+              <input type="radio" name="theme" value="system" />
+              <span>System</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="option-card">
+        <div class="option-card-head">
+          <div>
+            <h2>Local data</h2>
+            <p>Recents stay in this Chrome profile; the PDFs themselves live on the API.</p>
+          </div>
+        </div>
+
+        <div class="option-row">
+          <div class="option-copy">
+            <span class="option-title">Recent conversions</span>
+            <span class="option-desc" id="recentsCount">Nothing saved locally.</span>
+          </div>
+          <button class="btn btn-danger" id="clearRecentsBtn" type="button">Clear recents</button>
+        </div>
+
+        <div class="option-row">
+          <div class="option-copy">
+            <span class="option-title">Reset settings</span>
+            <span class="option-desc">Restore the default API URL, theme and behaviour toggles.</span>
+          </div>
+          <button class="btn btn-secondary" id="resetBtn" type="button">Reset</button>
+        </div>
+      </section>
+
+      <section class="option-card">
+        <div class="option-card-head">
+          <div>
+            <h2>Run the backend</h2>
+            <p>From the repository root. Chromium must be installed once for extraction and rendering.</p>
+          </div>
+        </div>
+
+        <div class="command">
+          <code id="cmdRun">dotnet run --project Backend/ChatGptToPdf.API</code>
+          <button class="copy-btn" type="button" data-copy-target="cmdRun" title="Copy command" aria-label="Copy command">
+            <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+          </button>
+        </div>
+
+        <div class="command">
+          <code id="cmdChromium">pwsh bin/Debug/net10.0/playwright.ps1 install chromium</code>
+          <button class="copy-btn" type="button" data-copy-target="cmdChromium" title="Copy command" aria-label="Copy command">
+            <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+          </button>
+        </div>
+
+        <p class="hint">
+          The API also needs SQL Server (connection string in <code>appsettings.json</code>) and a
+          one-time Playwright Chromium download. Swagger is at
+          <a id="swaggerLink" href="#" target="_blank" rel="noreferrer">/swagger</a>.
+        </p>
+        <p class="hint">
+          Public share links only. Private conversation URLs (<code>/c/…</code>) cannot be read by the
+          API's anonymous browser session.
+        </p>
+      </section>
+
+      <section class="option-card about-card">
+        <div class="option-card-head">
+          <div>
+            <h2>About</h2>
+            <p>chat2pdf browser extension <span id="aboutVersion"></span></p>
+          </div>
+          <svg class="about-mark icon" aria-hidden="true"><use href="#i-spark"></use></svg>
+        </div>
+        <p class="hint">
+          This extension only talks to the API URL above. It does not use a third-party service,
+          analytics or remote code. Share links are sent to your backend, where Chromium extracts
+          the conversation and renders the PDF.
+        </p>
+      </section>
+    </main>
+
+    <div class="save-bar">
+      <span class="save-note" id="saveNote">Changes are saved to this Chrome profile.</span>
+      <div class="save-actions">
+        <button class="btn btn-ghost" id="revertBtn" type="button">Revert</button>
+        <button class="btn btn-primary" id="saveBtn" type="button">Save changes</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span class="toast-icon" aria-hidden="true"></span>
+    <span class="toast-message"></span>
+  </div>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>
