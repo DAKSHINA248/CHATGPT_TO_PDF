@@ -25,6 +25,18 @@ namespace ChatGptToPdf.Tests
             Assert.Contains("cf-p", html);
         }
 
+        [Fact]
+        public void A_long_message_that_looks_like_a_quiz_keeps_its_later_content()
+        {
+            var body = string.Join(" ", Enumerable.Repeat("This sentence explains the internals in more detail.", 40));
+            var content = "Which of the following is correct?\n\nA) First option\nB) Second option\n\n" + body +
+                          "\n\nThe closing paragraph must stay in the document.";
+
+            var html = Render(content);
+
+            Assert.Contains("The closing paragraph must stay in the document.", html);
+        }
+
         // 12. script injection must never enter the document unescaped
         [Fact]
         public void Untrusted_html_is_form_escaped_never_executed()

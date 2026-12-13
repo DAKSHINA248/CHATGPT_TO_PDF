@@ -27,6 +27,8 @@
     background: var(--bg-secondary);
     animation: bubble-in 0.5s var(--ease-out) both;
     transition: border-color var(--transition-fast), transform var(--transition-normal) var(--ease-out);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
 }
 
 .message-bubble:hover {

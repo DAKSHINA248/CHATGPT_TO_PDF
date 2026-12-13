@@ -167,6 +167,21 @@ namespace ChatGptToPdf.API.Services.Extraction
             }
         }
 
+        public async Task<int> TurnContentLengthAsync(string containerSelector, int index, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await _page.EvaluateAsync<int>(
+                    TranscriptScripts.TurnContent,
+                    new { selector = containerSelector, index });
+            }
+            catch (PlaywrightException ex)
+            {
+                _logger.LogDebug(ex, "[{Provider}] The content of one turn could not be read", _provider);
+                return -1;
+            }
+        }
+
         public async Task<ScrollState> RewindAsync(CancellationToken cancellationToken)
         {
             try

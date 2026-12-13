@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using ChatGptToPdf.API.Models.Enums;
+using ChatGptToPdf.API.Services.Rendering;
 
 namespace ChatGptToPdf.API.Services.Helpers
 {
@@ -126,9 +127,11 @@ namespace ChatGptToPdf.API.Services.Helpers
             IReadOnlyDictionary<string, byte[]> images,
             Action<string>? logWarning,
             string? sharedUrl = null,
-            DateTime? exportedAt = null)
+            DateTime? exportedAt = null,
+            IReadOnlyDictionary<string, MermaidRenderResult>? mermaidDiagrams = null)
         {
-            return RenderDocumentWithDiagnostics(title, provider, messages, theme, images, logWarning, sharedUrl, exportedAt).Html;
+            return RenderDocumentWithDiagnostics(
+                title, provider, messages, theme, images, logWarning, sharedUrl, exportedAt, mermaidDiagrams).Html;
         }
 
         /// <summary>
@@ -136,7 +139,7 @@ namespace ChatGptToPdf.API.Services.Helpers
         /// how many image references were discovered, resolved to real assets, loaded by the
         /// browser, and represented by fallbacks, split by failure category.
         /// </summary>
-        public static (string Html, ImageDiagnostics ImageDiagnostics) RenderDocumentWithDiagnostics(
+        public static (string Html, ImageDiagnostics ImageDiagnostics, MermaidDiagnostics MermaidDiagnostics) RenderDocumentWithDiagnostics(
             string title,
             string provider,
             IReadOnlyList<ChatMessage> messages,
@@ -144,12 +147,13 @@ namespace ChatGptToPdf.API.Services.Helpers
             IReadOnlyDictionary<string, byte[]> images,
             Action<string>? logWarning,
             string? sharedUrl = null,
-            DateTime? exportedAt = null)
+            DateTime? exportedAt = null,
+            IReadOnlyDictionary<string, MermaidRenderResult>? mermaidDiagrams = null)
         {
             var discovered = CountImageReferenceOccurrences(messages);
 
-            var html = ConversationDocumentHtml.BuildHtml(
-                title, provider, messages, theme, images, logWarning, sharedUrl, exportedAt);
+            var (html, mermaidDiagnostics) = ConversationDocumentHtml.BuildHtml(
+                title, provider, messages, theme, images, logWarning, sharedUrl, exportedAt, mermaidDiagrams);
 
             // The fallback counters live in the produced markup, so callers do not need the
             // render context instance to summarize the export.
@@ -166,7 +170,7 @@ namespace ChatGptToPdf.API.Services.Helpers
                 QueryWithoutAsset: queryWithoutAsset,
                 FallbackPlaceholders: fallbacks);
 
-            return (html, diagnostics);
+            return (html, diagnostics, mermaidDiagnostics);
         }
 
         private static int pyeRegexCount(string text, string needle)
@@ -208,9 +212,10 @@ namespace ChatGptToPdf.API.Services.Helpers
             IReadOnlyList<ChatMessage> messages,
             MarkdownTheme theme,
             IReadOnlyDictionary<string, byte[]> images,
-            Action<string>? logWarning)
+            Action<string>? logWarning,
+            IReadOnlyDictionary<string, MermaidRenderResult>? mermaidDiagrams = null)
         {
-            var context = new RenderContext(images, theme, logWarning);
+            var context = new RenderContext(images, theme, logWarning, mermaidDiagrams);
             var builder = new StringBuilder();
 
             // Quiz detection runs once, ahead of rendering: detection decides what the
@@ -308,6 +313,23 @@ namespace ChatGptToPdf.API.Services.Helpers
             RenderContext context)
         {
             builder.Append("<div class=\"cf-quiz\">");
+
+            // A long explanation can hold a numbered list that looks like a quiz. The quiz
+            // layout only prints the stem and the options, so using it for a message that is
+            // far larger than those parts would drop the rest of the message from the PDF.
+            // Such a message keeps its original content and only gains the status panel.
+            // Real quiz messages are short. A long message that merely contains a numbered list
+            // is an explanation, and its whole text must print.
+            var rawContent = message.Content ?? string.Empty;
+            var isMostlyQuiz = rawContent.Length <= 1200;
+
+            if (!quiz.HasComponentMarkup && !isMostlyQuiz)
+            {
+                builder.Append(RenderContent(rawContent, context, alignCenter: false));
+                RenderQuizStatusPanel(builder, quiz, context);
+                builder.Append("</div>");
+                return;
+            }
 
             if (!quiz.HasComponentMarkup)
             {
@@ -445,6 +467,9 @@ namespace ChatGptToPdf.API.Services.Helpers
                 return string.Empty;
             }
 
+            // Rendered provider markup can carry a Mermaid container instead of a fence.
+            // Normalizing it here keeps both markdown and component content on one path.
+            markdown = MermaidSupport.NormalizeHtmlContainers(markdown);
             markdown = NormalizeTablesInlineTags(markdown);
 
             var builder = new StringBuilder();
@@ -1179,6 +1204,19 @@ namespace ChatGptToPdf.API.Services.Helpers
 
         private static void AppendCodeBlock(StringBuilder builder, string code, string? language, RenderContext context)
         {
+            // A Mermaid fence is a diagram, not a listing: print the rendered SVG (or its
+            // labelled source when rendering was not possible), never both.
+            if (MermaidSupport.IsMermaidLanguage(language))
+            {
+                AppendMermaidDiagram(builder, code, context);
+                return;
+            }
+
+            AppendPlainCodeBlock(builder, code, language);
+        }
+
+        private static void AppendPlainCodeBlock(StringBuilder builder, string? code, string? language)
+        {
             var langLabel = string.IsNullOrWhiteSpace(language) ? "text" : language.Trim().ToLowerInvariant();
 
             var normalized = (code ?? string.Empty).Replace("\r\n", "\n").Replace('\t', "    "[0]);
@@ -1226,6 +1264,71 @@ namespace ChatGptToPdf.API.Services.Helpers
 
             builder.Append("</div>");
             builder.Append("</div>");
+        }
+
+        /// <summary>
+        /// Prints one Mermaid block. A successfully rendered diagram becomes an inline SVG
+        /// figure at its exact position in the message, sized to the printable page. If the
+        /// renderer had no result or failed, the complete source is printed as a labelled
+        /// mermaid code block with a visible note explaining the fallback: nothing is dropped.
+        /// </summary>
+        private static void AppendMermaidDiagram(StringBuilder builder, string code, RenderContext context)
+        {
+            var source = (code ?? string.Empty).Trim();
+            context.RecordMermaidDetected();
+
+            if (context.TryGetMermaidResult(source, out var result) && result.Success)
+            {
+                var svg = MermaidSvgSanitizer.PrepareForPrint(result.Svg);
+                if (svg.Length > 0)
+                {
+                    var layout = MermaidSupport.ComputeLayout(result.WidthPt, result.HeightPt);
+                    context.RecordMermaidEmbedded();
+
+                    if (layout.Degraded)
+                    {
+                        context.LogWarning?.Invoke(
+                            $"Mermaid diagram scaled to {layout.Scale:P0} to fit the printable page; labels may be small.");
+                    }
+
+                    builder.Append("<figure class=\"c-mermaid");
+                    if (layout.Landscape) builder.Append(" c-mermaid-wide");
+                    else if (layout.DedicatedPage) builder.Append(" c-mermaid-page");
+                    builder.Append("\" style=\"width:").Append(FormatPt(layout.WidthPt)).Append("pt;\">");
+                    builder.Append(svg);
+                    builder.Append("</figure>");
+                    return;
+                }
+            }
+
+            var reason = context.TryGetMermaidResult(source, out var failed) && !failed.Success
+                ? failed.Error
+                : "the diagram renderer was not available";
+
+            context.RecordMermaidFallback(failed: true);
+            // The document gets a short statement; the full parse detail stays in the log.
+            context.LogWarning?.Invoke($"Mermaid diagram printed as source: {reason}");
+
+            builder.Append("<div class=\"c-mermaid-note\">");
+            builder.Append("<b>Mermaid diagram.</b> The visual diagram could not be rendered (");
+            builder.Append(Escape(SummarizeDiagramError(reason)));
+            builder.Append("). The full diagram source is printed below.");
+            builder.Append("</div>");
+
+            AppendPlainCodeBlock(builder, code, "mermaid");
+        }
+
+        /// <summary>
+        /// A one-line, printable version of a rendering failure. Mermaid's parse errors carry
+        /// multi-line token lists; those belong in the diagnostic log, not in the PDF.
+        /// </summary>
+        private static string SummarizeDiagramError(string? reason)
+        {
+            if (string.IsNullOrWhiteSpace(reason)) return "unknown error";
+
+            var line = reason.Replace("\r", " ").Split('\n')[0].Trim();
+            if (line.Length > 120) line = line[..117].TrimEnd() + "...";
+            return line;
         }
 
         private static void AppendAnswerHint(StringBuilder builder, ContentNode hint)
@@ -2793,6 +2896,42 @@ namespace ChatGptToPdf.API.Services.Helpers
         public sealed class RenderContext
         {
             private readonly IReadOnlyDictionary<string, byte[]> _images;
+            private readonly IReadOnlyDictionary<string, MermaidRenderResult>? _mermaid;
+
+            /// <summary>Per-export Mermaid accounting.</summary>
+            public int MermaidDetected { get; private set; }
+            public int MermaidEmbedded { get; private set; }
+            public int MermaidFallbacks { get; private set; }
+
+            public void RecordMermaidDetected() => MermaidDetected++;
+            public void RecordMermaidEmbedded() => MermaidEmbedded++;
+            public void RecordMermaidFallback(bool failed)
+            {
+                MermaidFallbacks++;
+                if (failed) MermaidFailed++;
+            }
+
+            public int MermaidFailed { get; private set; }
+
+            public MermaidDiagnostics BuildMermaidDiagnostics() => new(
+                Detected: MermaidDetected,
+                EmbeddedVisually: MermaidEmbedded,
+                SourceFallback: MermaidFallbacks,
+                Failed: MermaidFailed,
+                Omitted: Math.Max(0, MermaidDetected - MermaidEmbedded - MermaidFallbacks));
+
+            public bool TryGetMermaidResult(string source, out MermaidRenderResult result)
+            {
+                result = MermaidRenderResult.Failure("no rendered diagram");
+                if (_mermaid == null || source.Length == 0) return false;
+                if (_mermaid.TryGetValue(source, out var match))
+                {
+                    result = match;
+                    return true;
+                }
+
+                return false;
+            }
 
             /// <summary>Per-export image diagnostics, surfaced in the final report.</summary>
             public int DiscoveredImageReferences { get; set; }
@@ -2820,9 +2959,11 @@ namespace ChatGptToPdf.API.Services.Helpers
             public RenderContext(
                 IReadOnlyDictionary<string, byte[]> images,
                 MarkdownTheme theme,
-                Action<string>? logWarning)
+                Action<string>? logWarning,
+                IReadOnlyDictionary<string, MermaidRenderResult>? mermaid = null)
             {
                 _images = images;
+                _mermaid = mermaid;
                 Theme = theme;
                 LogWarning = logWarning;
                 ResolvedImageAssets = images.Count;

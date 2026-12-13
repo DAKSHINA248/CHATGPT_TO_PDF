@@ -6,6 +6,7 @@
 let currentMessages = [];
 let previewedLink = '';
 let isProcessing = false;
+let previewRenderVersion = 0;
 
 // Conversation fetch cache keyed by share link. Fetching is shared between the
 // name preloader, the Preview button and Generate PDF so that opening the page
@@ -151,7 +152,7 @@ function previewChat() {
     // Get chat data from the link (reuses the preloader's fetch when one is
     // already in flight or finished for this link).
     getChatData(link)
-        .then(data => {
+        .then(async data => {
             const messages = data.messages;
             if (!messages || messages.length === 0) {
                 throw new Error('No messages found in this chat');
@@ -159,7 +160,12 @@ function previewChat() {
             
             currentMessages = messages;
             previewedLink = link;
-            renderChatPreview(messages);
+            const rendered = await renderChatPreview(messages);
+            if (!rendered) {
+                hideLoading();
+                isProcessing = false;
+                return;
+            }
             hideLoading();
             showToast(`Loaded ${messages.length} messages`, 'success');
             isProcessing = false;
@@ -387,9 +393,11 @@ function updateProgress(percentage, message) {
     }
 }
 
-function renderChatPreview(messages) {
+async function renderChatPreview(messages) {
     const container = document.getElementById('chatPreview');
     const previewContainer = document.getElementById('chatPreviewContent');
+    const renderVersion = ++previewRenderVersion;
+    const batchSize = 8;
     
     container.style.display = 'block';
     document.getElementById('emptyState').style.display = 'none';
@@ -397,37 +405,48 @@ function renderChatPreview(messages) {
     // Update message count
     document.getElementById('messageCount').textContent = `${messages.length} messages`;
     
-    // Render messages
-    let html = '<div class="message-container">';
-    
-    messages.forEach((msg, index) => {
-        const isUser = msg.sender === 'User' || msg.sender === 'user';
-        const isGemini = previewedLink && (previewedLink.includes('gemini.google.com') || previewedLink.includes('share.gemini.google'));
-        const isGrok = previewedLink && previewedLink.includes('grok.com');
-        const senderClass = isUser ? 'message-user' : 'message-assistant';
-        const avatar = isUser ? '👤' : (isGemini ? '✦' : (isGrok ? '✕' : '🤖'));
-        const senderName = isUser ? 'You' : (isGemini ? 'Gemini' : (isGrok ? 'Grok' : 'ChatGPT'));
-        
-        html += `
-            <div class="message-bubble ${senderClass}" style="animation-delay: ${index * 0.05}s">
-                <div class="message-header">
-                    <div class="message-avatar">${avatar}</div>
-                    <span class="message-sender">${senderName}</span>
-                    <span class="message-timestamp">${formatTimestamp(msg.timestamp)}</span>
+    const isGemini = previewedLink && (previewedLink.includes('gemini.google.com') || previewedLink.includes('share.gemini.google'));
+    const isGrok = previewedLink && previewedLink.includes('grok.com');
+    previewContainer.innerHTML = '<div class="message-container"></div>';
+    const messageContainer = previewContainer.firstElementChild;
+
+    for (let start = 0; start < messages.length; start += batchSize) {
+        if (renderVersion !== previewRenderVersion) return false;
+
+        const batchEnd = Math.min(start + batchSize, messages.length);
+        let html = '';
+        for (let index = start; index < batchEnd; index++) {
+            const msg = messages[index];
+            const isUser = msg.sender === 'User' || msg.sender === 'user';
+            const senderClass = isUser ? 'message-user' : 'message-assistant';
+            const avatar = isUser ? '👤' : (isGemini ? '✦' : (isGrok ? '✕' : '🤖'));
+            const senderName = isUser ? 'You' : (isGemini ? 'Gemini' : (isGrok ? 'Grok' : 'ChatGPT'));
+
+            html += `
+                <div class="message-bubble ${senderClass}">
+                    <div class="message-header">
+                        <div class="message-avatar">${avatar}</div>
+                        <span class="message-sender">${senderName}</span>
+                        <span class="message-timestamp">${formatTimestamp(msg.timestamp)}</span>
+                    </div>
+                    <div class="message-content">${formatMessageContent(msg.content)}</div>
                 </div>
-                <div class="message-content">${formatMessageContent(msg.content)}</div>
-            </div>
-        `;
-    });
-    
-    html += '</div>';
-    previewContainer.innerHTML = html;
+            `;
+        }
+        messageContainer.insertAdjacentHTML('beforeend', html);
+
+        if (batchEnd < messages.length) {
+            await new Promise(resolve => setTimeout(resolve, 0));
+        }
+    }
     
     // Scroll to bottom
     container.scrollTop = container.scrollHeight;
+    return renderVersion === previewRenderVersion;
 }
 
 function clearPreview() {
+    previewRenderVersion++;
     document.getElementById('chatPreview').style.display = 'none';
     document.getElementById('emptyState').style.display = 'block';
     currentMessages = [];

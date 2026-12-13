@@ -104,6 +104,12 @@ namespace ChatGptToPdf.API.Services.Extraction
         /// <summary>Scrolls one turn element into view so a lazy page fills its content.</summary>
         Task<bool> FocusTurnAsync(string containerSelector, int index, CancellationToken cancellationToken);
 
+        /// <summary>
+        /// Readable text length of one turn, or -1 when the turn is not in the DOM. The
+        /// collector uses this as per-turn evidence instead of trusting a message total.
+        /// </summary>
+        Task<int> TurnContentLengthAsync(string containerSelector, int index, CancellationToken cancellationToken);
+
         Task<ScrollState> RewindAsync(CancellationToken cancellationToken);
 
         Task<bool> IsLoadingAsync(string loadingSelector, CancellationToken cancellationToken);

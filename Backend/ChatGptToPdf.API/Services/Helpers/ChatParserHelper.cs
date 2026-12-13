@@ -1032,12 +1032,26 @@ namespace ChatGptToPdf.API.Services.Helpers
                 if (node.TryGetProperty("message", out var messageData) &&
                     messageData.ValueKind == JsonValueKind.Object)
                 {
+                    // The share payload keeps messages that the page never shows, such as the
+                    // "Original custom instructions no longer available" placeholder. Printing
+                    // them adds a message the shared conversation does not contain.
+                    if (IsVisuallyHidden(messageData))
+                    {
+                        continue;
+                    }
+
                     messages.Add(ParseJsonMessage(messageData));
                 }
             }
 
             return messages;
         }
+
+        private static bool IsVisuallyHidden(JsonElement messageData) =>
+            messageData.TryGetProperty("metadata", out var metadata) &&
+            metadata.ValueKind == JsonValueKind.Object &&
+            metadata.TryGetProperty("is_visually_hidden_from_conversation", out var hidden) &&
+            hidden.ValueKind == JsonValueKind.True;
 
         private static List<string> GetConversationOrder(JsonElement root, JsonElement mappingElement)
         {

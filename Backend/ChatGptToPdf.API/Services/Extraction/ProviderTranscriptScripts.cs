@@ -90,7 +90,19 @@ namespace ChatGptToPdf.API.Services.Extraction
               const userRoot = turn.querySelector('user-query-content .query-text')
                 || turn.querySelector('user-query-content');
               if (userRoot) {
-                const content = collapse(children(userRoot)).trim();
+                let content = collapse(children(userRoot)).trim();
+
+                // Gemini sets aria-hidden="true" on the visible query paragraphs of some turns
+                // while it settles. The markdown helper skips aria-hidden nodes (they are UI
+                // chrome elsewhere), so the query lines are read directly when that drops them.
+                if (!content) {
+                  const lines = Array.from(userRoot.querySelectorAll('.query-text-line'));
+                  content = lines
+                    .map((line) => (line.textContent || '').trim())
+                    .filter((value) => value.length > 0)
+                    .join('\n');
+                }
+
                 if (content) {
                   result.push({ key: identity ? identity + ':user' : '', role: 'user', content: content });
                 }

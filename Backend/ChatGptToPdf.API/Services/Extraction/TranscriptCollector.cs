@@ -63,8 +63,13 @@ namespace ChatGptToPdf.API.Services.Extraction
             double stepFactor,
             string provider,
             string loadingSelector,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string? turnSelector = null)
         {
+            // The container selector may be a union used for detection. Counting and focusing
+            // must use one primary turn selector, or a provider whose container contains its own
+            // turn nodes (Gemini: user-query-content inside share-turn-viewer) is counted twice.
+            var turnSelectorText = string.IsNullOrWhiteSpace(turnSelector) ? containerSelector : turnSelector;
             var stopwatch = Stopwatch.StartNew();
             var deadline = Environment.TickCount64 + _budgetMs;
             var merger = new TranscriptMerger();
@@ -220,12 +225,13 @@ namespace ChatGptToPdf.API.Services.Extraction
             {
                 var walkTotal = 0;
                 var walkVisited = 0;
+                var walkUnreadable = 0;
 
                 for (var walkPass = 0; walkPass < 2; walkPass++)
                 {
                     var walk = await WalkTurnsAsync(
                         driver,
-                        containerSelector,
+                        turnSelectorText,
                         merger,
                         renderedTurns,
                         deadline,
@@ -235,6 +241,7 @@ namespace ChatGptToPdf.API.Services.Extraction
                     walkedAll = walk.Complete;
                     walkTotal = walk.Total;
                     walkVisited = walk.Visited;
+                    walkUnreadable = walk.Unreadable;
 
                     if (Environment.TickCount64 > deadline)
                     {
@@ -269,7 +276,9 @@ namespace ChatGptToPdf.API.Services.Extraction
                 }
                 else if (reason == null && !budgetExhausted && walkTotal > 0 && walkVisited >= walkTotal)
                 {
-                    reason = $"the page exposed only {merger.Count} of {walkTotal} turns; the rest had no readable content";
+                    reason = walkUnreadable > 0
+                        ? $"the page exposed only {merger.Count} of {walkTotal} turns; {walkUnreadable} turns had no readable content"
+                        : $"the page exposed only {merger.Count} of {walkTotal} turns; the rest had no readable content";
                 }
             }
 
@@ -443,16 +452,16 @@ namespace ChatGptToPdf.API.Services.Extraction
         /// </summary>
         private async Task<WalkResult> WalkTurnsAsync(
             ITranscriptDriver driver,
-            string containerSelector,
+            string turnSelector,
             TranscriptMerger merger,
             int renderedTurns,
             long deadline,
             CancellationToken cancellationToken)
         {
-            var total = await driver.CountTurnsAsync(containerSelector, cancellationToken);
+            var total = await driver.CountTurnsAsync(turnSelector, cancellationToken);
             if (total <= 0)
             {
-                return new WalkResult(false, renderedTurns, 0, 0, 0, false);
+                return new WalkResult(false, renderedTurns, 0, 0, 0, false, 0);
             }
 
             if (total * 2 < merger.Count)
@@ -460,12 +469,12 @@ namespace ChatGptToPdf.API.Services.Extraction
                 // The DOM holds far fewer turns than were already collected, so it is a
                 // virtualised window that swaps its turns while scrolling. Walking it proves
                 // nothing about the whole conversation; the scroll verification does that.
-                return new WalkResult(false, renderedTurns, 0, 0, total, true);
+                return new WalkResult(false, renderedTurns, 0, 0, total, true, 0);
             }
 
-            var initialCount = merger.Count;
             var added = 0;
             var visited = 0;
+            var readable = 0;
 
             for (var index = 0; index < total; index++)
             {
@@ -476,7 +485,7 @@ namespace ChatGptToPdf.API.Services.Extraction
 
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (!await driver.FocusTurnAsync(containerSelector, index, cancellationToken))
+                if (!await driver.FocusTurnAsync(turnSelector, index, cancellationToken))
                 {
                     break;
                 }
@@ -487,19 +496,37 @@ namespace ChatGptToPdf.API.Services.Extraction
                 added += merger.MergePass(turns);
                 visited++;
 
+                // Per-turn evidence. A turn that never shows text is an unreadable turn even
+                // when the page as a whole has many messages, so a message total alone can
+                // never make an incomplete transcript look complete.
+                var length = await driver.TurnContentLengthAsync(turnSelector, index, cancellationToken);
+                if (length <= 0)
+                {
+                    // Lazy content can arrive a moment after the turn becomes visible.
+                    await driver.DelayAsync(250, cancellationToken);
+                    length = await driver.TurnContentLengthAsync(turnSelector, index, cancellationToken);
+                }
+
+                if (length > 0)
+                {
+                    readable++;
+                }
+
                 // A lazy page can add turn elements while it hydrates.
                 if (index % 8 == 7)
                 {
-                    total = Math.Max(total, await driver.CountTurnsAsync(containerSelector, cancellationToken));
+                    total = Math.Max(total, await driver.CountTurnsAsync(turnSelector, cancellationToken));
                 }
             }
 
-            // Every turn must have been visited, the page must hold at least as many turns as
-            // were already collected, and every one of those turns must have given a readable
-            // message. A page that keeps 28 turns but fills only 5 of them is not complete.
-            var complete = visited >= total && total >= initialCount && initialCount > 0 &&
-                           merger.Count >= total;
-            return new WalkResult(complete, renderedTurns, added, visited, total, false);
+            // Every turn must have been visited and every visited turn must have shown readable
+            // content. A page that keeps 28 turns but fills only 5 of them is not complete. The
+            // turn count is not comparable with the message count (one turn can hold two
+            // messages), so completeness is decided per turn, not by a message total. A clearly
+            // virtualised window is skipped above instead of being judged here.
+            var complete = visited >= total && total > 0 &&
+                           readable == visited && merger.Count > 0;
+            return new WalkResult(complete, renderedTurns, added, visited, total, false, visited - readable);
         }
 
         /// <summary>
@@ -539,6 +566,13 @@ namespace ChatGptToPdf.API.Services.Extraction
 
         private sealed record SettleResult(bool Settled, int Turns, int Added, double Height, double Viewport);
 
-        private sealed record WalkResult(bool Complete, int Turns, int Added, int Visited, int Total, bool Skipped);
+        private sealed record WalkResult(
+            bool Complete,
+            int Turns,
+            int Added,
+            int Visited,
+            int Total,
+            bool Skipped,
+            int Unreadable);
     }
 }

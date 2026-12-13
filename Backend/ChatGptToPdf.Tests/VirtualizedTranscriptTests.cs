@@ -186,6 +186,75 @@ namespace ChatGptToPdf.Tests
         }
 
         [Fact]
+        public async Task Turns_without_readable_content_make_the_extraction_incomplete()
+        {
+            // A page can hold every turn as a correctly sized shell and fill only a few of them.
+            // The message total then still looks plausible, so completeness must come from the
+            // per-turn result, not from counting messages.
+            var builder = new System.Text.StringBuilder();
+            builder.Append("<html><body><ol data-conversation-transcript>");
+            for (var index = 0; index < 12; index++)
+            {
+                var role = index % 2 == 0 ? "user" : "assistant";
+                var text = index >= 4 ? string.Empty : $"<div>Message {index + 1} {role}</div>";
+                builder.Append($"<li id=\"turn-{index}\" data-message-role=\"{role}\" style=\"display:block;height:400px\">{text}</li>");
+            }
+
+            builder.Append("</ol></body></html>");
+
+            var collector = new TranscriptCollector(
+                NullLogger.Instance,
+                maxScrollRounds: 40,
+                scrollBudgetMs: 20_000,
+                settleDelayMs: 50,
+                quickDelayMs: 20,
+                growthDwellMs: 150,
+                growthPollMs: 50,
+                growthWaitMs: 3_000);
+
+            var collection = await CollectAsync(
+                builder.ToString(),
+                ChatGptSelector,
+                ProviderTranscriptScripts.ChatGptBody,
+                0.65,
+                collector);
+
+            Assert.False(collection.Diagnostics.Complete);
+            Assert.False(string.IsNullOrWhiteSpace(collection.Diagnostics.IncompleteReason));
+        }
+
+        [Fact]
+        public async Task Gemini_query_lines_marked_aria_hidden_are_still_read()
+        {
+            // Gemini hides the visible query paragraph from assistive technology on some turns.
+            // The text is still part of the conversation and must not be dropped.
+            var html = """
+            <html><body>
+              <share-turn-viewer id="turn-1">
+                <user-query-content>
+                  <div class="query-text">
+                    <h5 class="cdk-visually-hidden">You said hello there</h5>
+                    <p class="query-text-line" aria-hidden="true"><span>hello there</span></p>
+                  </div>
+                </user-query-content>
+                <message-content><p>the answer</p></message-content>
+              </share-turn-viewer>
+            </body></html>
+            """;
+
+            var collection = await CollectAsync(
+                html,
+                "share-turn-viewer",
+                ProviderTranscriptScripts.GeminiBody,
+                0.65);
+
+            Assert.Equal(2, collection.Turns.Count);
+            Assert.Equal("user", collection.Turns[0].Role);
+            Assert.Equal("hello there", collection.Turns[0].Content.Trim());
+            Assert.Equal("assistant", collection.Turns[1].Role);
+        }
+
+        [Fact]
         public async Task Gemini_turns_are_read_completely()
         {
             var collection = await CollectAsync(

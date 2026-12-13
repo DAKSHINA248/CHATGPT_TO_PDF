@@ -21,6 +21,7 @@ namespace ChatGptToPdf.API.Services.Implementations
         private readonly ILogger<HtmlPdfGeneratorService> _logger;
         private readonly IHttpClientFactory? _httpClientFactory;
         private readonly PlaywrightPdfEngine _engine;
+        private readonly MermaidDiagramRenderer? _mermaidRenderer;
 
         private static readonly Lazy<HttpClient> FallbackHttpClient =
             new(() => new HttpClient { Timeout = TimeSpan.FromSeconds(30) });
@@ -30,13 +31,15 @@ namespace ChatGptToPdf.API.Services.Implementations
             IConfiguration configuration,
             ILogger<HtmlPdfGeneratorService> logger,
             PlaywrightPdfEngine engine,
-            IHttpClientFactory? httpClientFactory = null)
+            IHttpClientFactory? httpClientFactory = null,
+            MermaidDiagramRenderer? mermaidRenderer = null)
         {
             _environment = environment;
             _configuration = configuration;
             _logger = logger;
             _engine = engine;
             _httpClientFactory = httpClientFactory;
+            _mermaidRenderer = mermaidRenderer;
         }
 
         /// <summary>
@@ -115,7 +118,13 @@ namespace ChatGptToPdf.API.Services.Implementations
 
             var images = await ResolveImagesAsync(messages);
 
-            var html = ConversationHtmlRenderer.RenderDocument(
+            // Mermaid diagrams are rendered before the document is assembled, but only when
+            // the conversation actually contains one: a plain code-only export never starts
+            // the diagram renderer. Failures are isolated per diagram and degrade to their
+            // labelled source, so an invalid diagram cannot fail the export.
+            var mermaidDiagrams = await RenderMermaidDiagramsAsync(messages);
+
+            var (html, _, mermaidDiagnostics) = ConversationHtmlRenderer.RenderDocumentWithDiagnostics(
                 pdfName,
                 provider,
                 messages,
@@ -123,7 +132,20 @@ namespace ChatGptToPdf.API.Services.Implementations
                 images,
                 warning => _logger.LogWarning("{ImageIssue}", warning),
                 sharedUrl,
-                exportedAt);
+                exportedAt,
+                mermaidDiagrams);
+
+            if (mermaidDiagnostics.Detected > 0)
+            {
+                _logger.LogInformation("{MermaidSummary}", mermaidDiagnostics.ToString());
+                if (!mermaidDiagnostics.FullyVisual)
+                {
+                    _logger.LogWarning(
+                        "Mermaid export degraded: {Fallbacks} of {Detected} diagrams were preserved as source, not visuals",
+                        mermaidDiagnostics.SourceFallback,
+                        mermaidDiagnostics.Detected);
+                }
+            }
 
             var pdfBytes = await RenderWithChromiumAsync(html, provider);
 
@@ -134,6 +156,33 @@ namespace ChatGptToPdf.API.Services.Implementations
                 exportedAt.ToString("yyyy-MM-dd HH:mm:ss"));
 
             return pdfBytes;
+        }
+
+        /// <summary>
+        /// Finds and renders the conversation's Mermaid diagrams. Returns null when there are
+        /// none, which is also the signal that the diagram renderer was never initialised.
+        /// </summary>
+        private async Task<IReadOnlyDictionary<string, MermaidRenderResult>?> RenderMermaidDiagramsAsync(
+            List<ChatMessage> messages)
+        {
+            var scan = MermaidSupport.Scan(messages);
+            if (scan.Total == 0)
+            {
+                return null;
+            }
+
+            _logger.LogInformation(
+                "Mermaid diagrams detected: {Total} ({Distinct} distinct sources)",
+                scan.Total,
+                scan.DistinctSources.Count);
+
+            if (_mermaidRenderer == null)
+            {
+                _logger.LogWarning("Mermaid renderer is not configured; diagrams are preserved as labelled source");
+                return null;
+            }
+
+            return await _mermaidRenderer.RenderAsync(scan.DistinctSources);
         }
 
         /// <summary>

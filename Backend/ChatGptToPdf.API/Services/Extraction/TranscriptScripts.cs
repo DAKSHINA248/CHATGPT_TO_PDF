@@ -193,6 +193,25 @@ namespace ChatGptToPdf.API.Services.Extraction
             }
             """;
 
+        /// <summary>
+        /// Reads the readable text length of one turn. This is the per-turn evidence the walk
+        /// uses: a turn that never shows text is an unreadable turn, whatever the total message
+        /// count of the whole page says.
+        /// </summary>
+        public const string TurnContent =
+            """
+            (args) => {
+              try {
+                const turns = document.querySelectorAll(args.selector);
+                const turn = turns[args.index];
+                if (!turn) return -1;
+                return (turn.innerText || '').trim().length;
+              } catch (e) {
+                return -1;
+              }
+            }
+            """;
+
         /// <summary>Returns the transcript to the first message.</summary>
         public const string Rewind =
             """

@@ -30,7 +30,7 @@ namespace ChatGptToPdf.API.Services.Helpers
             @"```[\s\S]*?(?:```|\z)",
             RegexOptions.Compiled);
 
-        public static string BuildHtml(
+        public static (string Html, MermaidDiagnostics MermaidDiagnostics) BuildHtml(
             string title,
             string provider,
             IReadOnlyList<ChatMessage> messages,
@@ -38,7 +38,8 @@ namespace ChatGptToPdf.API.Services.Helpers
             IReadOnlyDictionary<string, byte[]> images,
             Action<string>? logWarning,
             string? sharedUrl = null,
-            DateTime? exportedAt = null)
+            DateTime? exportedAt = null,
+            IReadOnlyDictionary<string, MermaidRenderResult>? mermaidDiagrams = null)
         {
             var isGemini = provider.Contains("Gemini", StringComparison.OrdinalIgnoreCase);
             var isGrok = provider.Contains("Grok", StringComparison.OrdinalIgnoreCase);
@@ -132,10 +133,37 @@ namespace ChatGptToPdf.API.Services.Helpers
             builder.Append(BuildOutlineHtml(messages, accent, accentDark, textMuted, borderLight, borderSubtle));
 
             // ---------------------------------------------------------- messages
-            builder.Append(ConversationHtmlRenderer.RenderMessagesArea(provider, messages, theme, images, logWarning));
+            builder.Append(ConversationHtmlRenderer.RenderMessagesArea(
+                provider, messages, theme, images, logWarning, mermaidDiagrams));
 
             builder.Append("</body></html>");
-            return builder.ToString();
+
+            // Mermaid accounting is read back from the produced document: one figure per
+            // embedded diagram, one note per source fallback. Detected must equal their sum.
+            var html = builder.ToString();
+            var embedded = CountOccurrences(html, "<figure class=\"c-mermaid");
+            var fallbacks = CountOccurrences(html, "<div class=\"c-mermaid-note\">");
+            var mermaid = new MermaidDiagnostics(
+                Detected: embedded + fallbacks,
+                EmbeddedVisually: embedded,
+                SourceFallback: fallbacks,
+                Failed: fallbacks,
+                Omitted: 0);
+
+            return (html, mermaid);
+        }
+
+        private static int CountOccurrences(string text, string needle)
+        {
+            var count = 0;
+            var index = 0;
+            while ((index = text.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
+            {
+                count++;
+                index += needle.Length;
+            }
+
+            return count;
         }
 
         private static string BuildOutlineHtml(
@@ -332,7 +360,7 @@ img {{ max-width: 100%; }}
 
 /* ---------- messages ---------- */
 .cf-msg {{
-  border: 1pt solid {borderLight}; border-radius: 12pt;
+  border: 0; border-radius: 12pt;
   padding: 11pt 14pt; margin-bottom: 12pt;
   /* Long messages must continue across pages: avoiding the break inside a whole
      message is what trapped content and produced blank pages. */
@@ -345,7 +373,6 @@ img {{ max-width: 100%; }}
 .cf-msg.cf-msg-short {{ break-inside: avoid; }}
 .cf-user {{
   background: linear-gradient(180deg, {theme.PrimaryLight} 0%, {theme.BorderSubtle} 100%);
-  border-color: {theme.TableHeaderRule};
 }}
 .cf-assistant {{ background: #fff; }}
 .cf-msg-head {{
@@ -626,6 +653,31 @@ img {{ max-width: 100%; }}
 .c-title {{ font-weight: 700; line-height: 1.15; padding-bottom: 2pt; overflow-wrap: anywhere; }}
 .c-badge {{ font-size: 8.5pt; font-weight: 700; padding: 1pt 4pt; border-radius: 4pt; display: inline-block; }}
 
+/* ---------- mermaid diagrams ----------
+   The rendered SVG is inline, so it stays vector-sharp in print. The figure is sized in
+   points by the renderer and never exceeds the printable width; a diagram that had to
+   shrink or is taller than a comfortable share of the page gets its own page. */
+.c-mermaid {{
+  margin: 9pt auto 10pt auto;
+  padding: 0;
+  max-width: 100%;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}}
+.c-mermaid-page {{ break-before: page; page-break-before: always; }}
+/* A very wide diagram gets its own landscape page: correct relationships, no cropping,
+   and labels stay readable instead of shrinking to a thumbnail. Chromium honours the
+   named page rule per element. */
+@page mermaid-wide {{ size: A4 landscape; margin: 14mm 18mm 16mm 18mm; }}
+.c-mermaid-wide {{ page: mermaid-wide; break-before: page; page-break-before: always; }}
+.c-mermaid svg {{ display: block; width: 100%; height: auto; max-width: 100%; margin: 0 auto; }}
+.c-mermaid-note {{
+  margin: 6pt 0 4pt 0; padding: 6pt 9pt;
+  background: #FFFBEB; border-left: 3pt solid #FCD34D; border-radius: 3pt 8pt 8pt 3pt;
+  font-size: 8.6pt; line-height: 1.45; color: #6B4A0B;
+  break-inside: avoid;
+}}
+
 /* ---------- images ---------- */
 .c-img {{ margin: 5pt 0; text-align: center; break-inside: avoid; }}
 .c-img img {{
@@ -795,20 +847,17 @@ html, body {{ font-size: 10pt; line-height: 1.6; color: {body}; }}
 }}
 .cf-outline-label {{ line-height: 1.35; }}
 
-/* ---------- message cards ---------- */
+/* ---------- message cards: no surrounding border, tint only ---------- */
 .cf-msg {{
-  border: 0.9pt solid {rule};
-  border-left-width: 3pt;
-  border-radius: 6pt 15pt 15pt 6pt;
+  border: 0;
+  border-radius: 14pt;
   padding: 12pt 15pt;
   margin-bottom: 13pt;
 }}
 .cf-user {{
   background: {tint};
-  border-color: {theme.TableHeaderRule};
-  border-left-color: {accent};
 }}
-.cf-assistant {{ background: #FFFFFF; border-left-color: {accent2}; }}
+.cf-assistant {{ background: #FFFFFF; }}
 .cf-msg-head {{
   gap: 8pt; padding-bottom: 8pt;
   /* Chromium honours break-after on flex containers unevenly; an explicit avoid-page

@@ -47,6 +47,9 @@ namespace ChatGptToPdf.API.Services.Extraction
 
         protected string ProviderName => ConversationProviders.DisplayName(Provider);
 
+        /// <summary>Logger shared with the base reader.</summary>
+        protected ILogger Logger => _logger;
+
         /// <summary>Transcript containers, most specific first.</summary>
         protected abstract IReadOnlyList<string> ContainerSelectors { get; }
 
@@ -58,6 +61,12 @@ namespace ChatGptToPdf.API.Services.Extraction
         protected abstract string CollectBody { get; }
 
         /// <summary>
+        /// The one selector that identifies a turn. Counting and focusing never use the whole
+        /// container union, because a container can hold its own turn nodes.
+        /// </summary>
+        protected virtual string TurnSelector => ContainerSelectors[0];
+
+        /// <summary>
         /// Fraction of the transcript viewport moved per scroll step. Kept below one viewport so
         /// a virtualised page never unmounts a turn before it is read.
         /// </summary>
@@ -65,6 +74,27 @@ namespace ChatGptToPdf.API.Services.Extraction
 
         /// <summary>Provider loading indicators; while one is visible the transcript is not settled.</summary>
         protected virtual string LoadingSelector => string.Empty;
+
+        /// <summary>
+        /// Optional JavaScript body that reads a transcript the provider serialises into the page
+        /// itself (a hydration payload). It must return a JSON string of
+        /// <c>{ complete, rows, messages: [{ key, role, content }] }</c> or the string
+        /// <c>null</c>. The rendered DOM is not a transcript on some share pages: it mounts one
+        /// window of empty turn shells and never writes the text of the other turns. The page
+        /// payload carries every message, so it is read before any scrolling.
+        /// </summary>
+        protected virtual string? EmbeddedTranscriptBody => null;
+
+        /// <summary>
+        /// Optional reader for a structured transcript the provider serves to its own share
+        /// page (a REST endpoint on the provider's domain). It runs with the page's own browser
+        /// session, so no credentials, cookies or headers leave the provider. Returning null
+        /// sends the extraction back to the embedded payload and the rendered DOM.
+        /// </summary>
+        protected virtual Task<IReadOnlyList<ChatMessage>?> TryReadStructuredTranscriptAsync(
+            IPage page,
+            string finalUrl,
+            CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<ChatMessage>?>(null);
 
         /// <summary>Expression evaluated in the page to read the conversation title.</summary>
         protected virtual string TitleExpression => "document.title";
@@ -117,6 +147,108 @@ namespace ChatGptToPdf.API.Services.Extraction
 
                     await DismissConsentAsync(page);
 
+                    var structured = await TryReadStructuredTranscriptAsync(page, finalUrl, cancellationToken);
+                    if (structured is { Count: > 0 })
+                    {
+                        var structuredTitle = await ReadTitleAsync(page);
+                        var structuredDiagnostics = new ExtractionDiagnostics(
+                            ProviderName,
+                            "structured-transcript",
+                            0,
+                            0,
+                            0,
+                            structured.Count,
+                            structured.Count,
+                            0,
+                            0,
+                            true,
+                            true,
+                            true,
+                            true,
+                            false,
+                            true,
+                            null,
+                            stopwatch.ElapsedMilliseconds);
+
+                        _logger.LogInformation(
+                            "[{Provider}] Structured transcript read {Messages} messages in {Elapsed} ms; complete=True",
+                            ProviderName,
+                            structured.Count,
+                            stopwatch.ElapsedMilliseconds);
+
+                        return new ProviderExtractionResult(
+                            Provider,
+                            structuredTitle,
+                            new List<ChatMessage>(structured),
+                            url,
+                            finalUrl,
+                            structured.Count,
+                            0,
+                            "structured-transcript",
+                            true,
+                            null,
+                            structuredDiagnostics);
+                    }
+
+                    // The page's own serialised transcript is the most reliable source: it is the
+                    // data the page renders from, so it holds every message, not one viewport.
+                    var embeddedTurns = await TryReadEmbeddedTranscriptAsync(page);
+                    if (embeddedTurns != null)
+                    {
+                        var embeddedMessages = BuildMessages(embeddedTurns);
+
+                        // Every embedded message must survive cleaning, or the payload is not
+                        // a usable transcript and the DOM reader gets its chance.
+                        if (embeddedMessages.Count == embeddedTurns.Count && embeddedMessages.Count > 0)
+                        {
+                            var embeddedTitle = await ReadTitleAsync(page);
+                            var embeddedDiagnostics = new ExtractionDiagnostics(
+                                ProviderName,
+                                "embedded-transcript",
+                                0,
+                                0,
+                                0,
+                                embeddedTurns.Count,
+                                embeddedMessages.Count,
+                                0,
+                                0,
+                                true,
+                                true,
+                                true,
+                                true,
+                                false,
+                                true,
+                                null,
+                                stopwatch.ElapsedMilliseconds);
+
+                            _logger.LogInformation(
+                                "[{Provider}] Embedded transcript read {Messages} messages from {Rows} serialised rows in {Elapsed} ms; complete=True",
+                                ProviderName,
+                                embeddedMessages.Count,
+                                embeddedTurns.Count,
+                                stopwatch.ElapsedMilliseconds);
+
+                            return new ProviderExtractionResult(
+                                Provider,
+                                embeddedTitle,
+                                embeddedMessages,
+                                url,
+                                finalUrl,
+                                embeddedTurns.Count,
+                                0,
+                                "script#octane-conversation-transcript",
+                                true,
+                                null,
+                                embeddedDiagnostics);
+                        }
+
+                        _logger.LogInformation(
+                            "[{Provider}] The embedded transcript dropped content during cleaning ({Kept} of {Rows}); using the rendered DOM",
+                            ProviderName,
+                            embeddedMessages.Count,
+                            embeddedTurns.Count);
+                    }
+
                     var container = await WaitForTranscriptAsync(page, cancellationToken);
                     if (container == null)
                     {
@@ -143,7 +275,8 @@ namespace ChatGptToPdf.API.Services.Extraction
                         ScrollStepFactor,
                         ProviderName,
                         LoadingSelector,
-                        cancellationToken);
+                        cancellationToken,
+                        TurnSelector);
 
                     var messages = BuildMessages(collection.Turns);
 
@@ -349,6 +482,79 @@ namespace ChatGptToPdf.API.Services.Extraction
             catch (PlaywrightException ex)
             {
                 _logger.LogDebug(ex, "[{Provider}] Conversation title could not be read", ProviderName);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Reads the provider's serialised transcript. Returns null when the page has none, when
+        /// it is marked incomplete, or when the payload cannot be parsed, so the caller always
+        /// has a safe path back to the rendered DOM.
+        /// </summary>
+        protected async Task<IReadOnlyList<TranscriptTurn>?> TryReadEmbeddedTranscriptAsync(IPage page)
+        {
+            var body = EmbeddedTranscriptBody;
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                return null;
+            }
+
+            string? json;
+            try
+            {
+                json = await page.EvaluateAsync<string>($"() => {{ {body} }}");
+            }
+            catch (PlaywrightException ex)
+            {
+                _logger.LogDebug(ex, "[{Provider}] The embedded transcript could not be read", ProviderName);
+                return null;
+            }
+
+            if (string.IsNullOrWhiteSpace(json) || json.Trim() == "null")
+            {
+                return null;
+            }
+
+            try
+            {
+                using var document = System.Text.Json.JsonDocument.Parse(json);
+                var root = document.RootElement;
+
+                if (!root.TryGetProperty("complete", out var completeElement) ||
+                    completeElement.ValueKind != System.Text.Json.JsonValueKind.True)
+                {
+                    _logger.LogInformation(
+                        "[{Provider}] The embedded transcript reports itself incomplete; using the rendered DOM",
+                        ProviderName);
+                    return null;
+                }
+
+                if (!root.TryGetProperty("messages", out var messagesElement) ||
+                    messagesElement.ValueKind != System.Text.Json.JsonValueKind.Array)
+                {
+                    return null;
+                }
+
+                var turns = new List<TranscriptTurn>(messagesElement.GetArrayLength());
+                foreach (var message in messagesElement.EnumerateArray())
+                {
+                    var role = message.TryGetProperty("role", out var roleElement) ? roleElement.GetString() : null;
+                    var content = message.TryGetProperty("content", out var contentElement) ? contentElement.GetString() : null;
+                    var key = message.TryGetProperty("key", out var keyElement) ? keyElement.GetString() : null;
+
+                    if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(content))
+                    {
+                        return null;
+                    }
+
+                    turns.Add(new TranscriptTurn(key ?? string.Empty, role.Trim().ToLowerInvariant(), content, null));
+                }
+
+                return turns.Count == 0 ? null : turns;
+            }
+            catch (System.Text.Json.JsonException ex)
+            {
+                _logger.LogWarning(ex, "[{Provider}] The embedded transcript returned unreadable data", ProviderName);
                 return null;
             }
         }

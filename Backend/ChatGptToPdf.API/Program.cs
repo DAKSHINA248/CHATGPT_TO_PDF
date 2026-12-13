@@ -45,6 +45,9 @@ var maxConcurrentRenders = builder.Configuration
     .Get<int?>() ?? PlaywrightPdfEngine.DefaultMaxConcurrentRenders;
 builder.Services.AddSingleton(new PlaywrightPdfEngine.EngineOptions(maxConcurrentRenders));
 builder.Services.AddSingleton<PlaywrightPdfEngine>();
+// Mermaid diagrams render in the same Chromium infrastructure, with the library bundled
+// locally. The renderer is lazy: nothing starts unless a conversation has a diagram.
+builder.Services.AddSingleton<MermaidDiagramRenderer>();
 // Conversation extraction also runs in Chromium: each provider's share page is read as
 // rendered DOM through one shared browser, and the extractors are selected by the detected
 // provider of the submitted link.
