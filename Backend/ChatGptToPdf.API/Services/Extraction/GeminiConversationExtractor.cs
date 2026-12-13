@@ -55,44 +55,9 @@ namespace ChatGptToPdf.API.Services.Extraction
             return ChatService.CleanChatName(raw);
         }
 
-        protected override string CollectBody =>
-            """
-            const turns = Array.from(document.querySelectorAll('share-turn-viewer'));
-            const result = [];
+        protected override string CollectBody => ProviderTranscriptScripts.GeminiBody;
 
-            for (let index = 0; index < turns.length; index++) {
-              const turn = turns[index];
-              const id = turn.id || ('turn-' + index);
-
-              const userRoot = turn.querySelector('user-query-content .query-text')
-                || turn.querySelector('user-query-content');
-              if (userRoot) {
-                const content = collapse(children(userRoot)).trim();
-                if (content) {
-                  result.push({ key: id + ':user', role: 'user', content: content });
-                }
-              }
-
-              const answerRoots = Array.from(turn.querySelectorAll('message-content'));
-              let answer = '';
-              if (answerRoots.length) {
-                answer = answerRoots
-                  .map((root) => collapse(children(root)).trim())
-                  .filter((value) => value.length > 0)
-                  .join('\n\n');
-              } else {
-                const fallback = turn.querySelector('model-response, response-container');
-                if (fallback) {
-                  answer = collapse(children(fallback)).trim();
-                }
-              }
-
-              if (answer) {
-                result.push({ key: id + ':assistant', role: 'assistant', content: answer });
-              }
-            }
-
-            return JSON.stringify(result);
-            """;
+        protected override string LoadingSelector =>
+            "[aria-busy=\"true\"], mat-progress-spinner, .loading-indicator";
     }
 }

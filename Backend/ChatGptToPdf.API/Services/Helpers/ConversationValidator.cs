@@ -8,9 +8,12 @@ namespace ChatGptToPdf.API.Services.Helpers
     public sealed record ConversationValidationResult(
         IReadOnlyList<string> Errors,
         int UserCount,
-        int AssistantCount)
+        int AssistantCount,
+        IReadOnlyList<string>? Warnings = null)
     {
         public bool IsValid => Errors.Count == 0;
+
+        public IReadOnlyList<string> WarningList => Warnings ?? Array.Empty<string>();
 
         public int TotalMessages => UserCount + AssistantCount;
 
@@ -32,11 +35,12 @@ namespace ChatGptToPdf.API.Services.Helpers
         public static ConversationValidationResult Validate(IReadOnlyList<ChatMessage>? messages)
         {
             var errors = new List<string>();
+            var warnings = new List<string>();
 
             if (messages == null || messages.Count == 0)
             {
                 errors.Add("no conversation messages were extracted");
-                return new ConversationValidationResult(errors, 0, 0);
+                return new ConversationValidationResult(errors, 0, 0, warnings);
             }
 
             var userCount = 0;
@@ -88,10 +92,13 @@ namespace ChatGptToPdf.API.Services.Helpers
                     }
                 }
 
+                // A conversation may legitimately repeat the same text (a retried question, the
+                // same instruction twice). That is a warning for the log, never a reason to drop
+                // or reject a message: real duplicates are merged by message identity upstream.
                 var normalized = content.Trim();
                 if (previousNormalized != null && string.Equals(previousNormalized, normalized, StringComparison.Ordinal))
                 {
-                    errors.Add($"message {position} duplicates the previous message");
+                    warnings.Add($"message {position} repeats the previous message text");
                 }
 
                 previousNormalized = normalized;
@@ -102,7 +109,7 @@ namespace ChatGptToPdf.API.Services.Helpers
                 errors.Add("no assistant responses were extracted");
             }
 
-            return new ConversationValidationResult(errors, userCount, assistantCount);
+            return new ConversationValidationResult(errors, userCount, assistantCount, warnings);
         }
 
         /// <summary>

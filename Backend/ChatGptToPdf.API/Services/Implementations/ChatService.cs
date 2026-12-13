@@ -89,7 +89,19 @@ namespace ChatGptToPdf.API.Services.Implementations
                         result.SourceUrl,
                         result.FinalUrl);
 
-                    if (renderedValidation.IsValid)
+                    foreach (var warning in renderedValidation.WarningList)
+                    {
+                        _logger.LogInformation(
+                            "{Provider} extraction warning for {Url}: {Warning}",
+                            providerName,
+                            shareableLink,
+                            warning);
+                    }
+
+                    // Structured validation is not proof of completeness: a 150 message
+                    // conversation that yielded 20 valid messages passes structure checks. The
+                    // extractor's own completion evidence decides whether this result is used.
+                    if (renderedValidation.IsValid && result.Complete)
                     {
                         _logger.LogInformation(
                             "Extraction complete from rendered DOM: {TotalMessages} messages ({UserMessages} user, {AssistantMessages} assistant), validation {Result}",
@@ -100,11 +112,23 @@ namespace ChatGptToPdf.API.Services.Implementations
                         return (PreserveOrder(renderedMessages), result.Title);
                     }
 
-                    _logger.LogWarning(
-                        "{Provider} rendered extraction failed validation for {Url}: {Errors}",
-                        providerName,
-                        shareableLink,
-                        renderedValidation.DescribeErrors());
+                    if (!result.Complete)
+                    {
+                        _logger.LogWarning(
+                            "{Provider} rendered extraction of {Url} is incomplete: {Reason}. Only {TotalMessages} of the conversation's messages could be verified, so this source is not accepted",
+                            providerName,
+                            shareableLink,
+                            result.IncompleteReason ?? "the transcript boundary could not be verified",
+                            renderedValidation.TotalMessages);
+                    }
+                    else
+                    {
+                        _logger.LogWarning(
+                            "{Provider} rendered extraction failed validation for {Url}: {Errors}",
+                            providerName,
+                            shareableLink,
+                            renderedValidation.DescribeErrors());
+                    }
                 }
             }
 
@@ -114,7 +138,8 @@ namespace ChatGptToPdf.API.Services.Implementations
                 throw new InvalidOperationException(
                     $"Could not extract the full conversation from this {providerName} share link. " +
                     "Open the link in a browser to confirm it is still public and available, then try again. " +
-                    "The page was opened, but no complete, validated message list could be read from it.");
+                    "The page was opened, but the whole conversation (first message to last message) could not be verified, " +
+                    "so no PDF was generated.");
             }
 
             var shareId = ExtractShareId(shareableLink);

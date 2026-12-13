@@ -37,29 +37,9 @@ namespace ChatGptToPdf.API.Services.Extraction
 
         protected override string? CleanTitle(string? raw) => ChatService.CleanChatName(raw);
 
-        protected override string CollectBody =>
-            """
-            const turns = Array.from(document.querySelectorAll('[data-testid="user-message"],[data-testid="assistant-message"]'));
-            const result = [];
+        protected override string CollectBody => ProviderTranscriptScripts.GrokBody;
 
-            for (let index = 0; index < turns.length; index++) {
-              const turn = turns[index];
-              const role = turn.getAttribute('data-testid') === 'user-message' ? 'user' : 'assistant';
-
-              const row = turn.closest('[data-plane-row]');
-              const key = (row && row.getAttribute('data-plane-row'))
-                || turn.id
-                || ('turn-' + index);
-              if (!key) continue;
-
-              const root = turn.querySelector('.response-content-markdown') || turn;
-              const content = collapse(children(root)).trim();
-              if (!content) continue;
-
-              result.push({ key: key + ':' + role, role: role, content: content });
-            }
-
-            return JSON.stringify(result);
-            """;
+        protected override string LoadingSelector =>
+            "[data-testid=\"loading-indicator\"], [aria-busy=\"true\"]";
     }
 }

@@ -253,6 +253,27 @@ namespace ChatGptToPdf.API.Services.Extraction
               return children(el);
             }
 
+            // Identity of a transcript element. Only evidence the element itself carries is
+            // used (ids and provider ordinal attributes), never its position in the viewport:
+            // a virtualised page renders different messages at the same index.
+            const stableKeyOf = (el) => {
+              if (!el) return '';
+              try {
+                if (el.id) return 'id:' + el.id;
+                const attributes = ['data-message-id', 'data-turn-id', 'data-plane-row', 'data-turn-index', 'data-index', 'data-order', 'aria-posinset'];
+                for (const name of attributes) {
+                  const value = el.getAttribute(name);
+                  if (value) return name + ':' + value;
+                }
+                const testId = el.getAttribute('data-testid') || '';
+                const numbered = /^conversation-turn-(\d+)$/.exec(testId) || /^turn-(\d+)$/.exec(testId);
+                if (numbered) return 'testid:' + numbered[1];
+              } catch (e) {
+                return '';
+              }
+              return '';
+            };
+
             function children(el) {
               let output = '';
               for (const child of Array.from(el.childNodes)) {

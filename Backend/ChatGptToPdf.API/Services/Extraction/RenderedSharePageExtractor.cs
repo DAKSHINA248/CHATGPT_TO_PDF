@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using ChatGptToPdf.API.Models.Enums;
@@ -16,21 +14,18 @@ namespace ChatGptToPdf.API.Services.Extraction
     ///
     /// Every provider page is a JavaScript application: its raw HTML holds serialized state and
     /// lazy placeholders, while the conversation only exists as rendered DOM. This base class
-    /// navigates, waits for the provider's transcript container, scrolls the transcript with a
-    /// bounded loop so deferred turns render, and collects messages while it scrolls. Collecting
-    /// during the scroll matters for virtualised pages (Grok mounts only the visible rows and
-    /// unmounts the rest), so messages are merged by their stable DOM identity instead of being
-    /// read once at the end.
+    /// navigates, waits for the provider's transcript container, then hands the scrolling and
+    /// collection to <see cref="TranscriptCollector"/>, which reads the transcript in
+    /// overlapping steps and proves that the whole conversation was seen.
     ///
     /// Subclasses provide only what is genuinely provider specific: the transcript selectors,
-    /// the JavaScript that maps turns to {key, role, content}, the scroll step, and the title.
+    /// the JavaScript that maps turns to {key, role, content}, the scroll step, the loading
+    /// indicator and the title.
     /// </summary>
     public abstract class RenderedSharePageExtractor : IConversationExtractor
     {
         protected const int NavigationTimeoutMs = 45_000;
         protected const int TranscriptWaitMs = 30_000;
-        protected const int MaxScrollRounds = 160;
-        protected const int ScrollBudgetMs = 100_000;
 
         private static readonly string[] ConsentButtonLabels =
         {
@@ -39,12 +34,13 @@ namespace ChatGptToPdf.API.Services.Extraction
 
         private readonly ChatBrowserHost _host;
         private readonly ILogger _logger;
-        private string? _collectScript;
+        private readonly TranscriptCollector _collector;
 
         protected RenderedSharePageExtractor(ChatBrowserHost host, ILogger logger)
         {
             _host = host;
             _logger = logger;
+            _collector = new TranscriptCollector(logger);
         }
 
         public abstract ConversationProvider Provider { get; }
@@ -61,8 +57,14 @@ namespace ChatGptToPdf.API.Services.Extraction
         /// </summary>
         protected abstract string CollectBody { get; }
 
-        /// <summary>Fraction of the transcript viewport moved per scroll step.</summary>
-        protected virtual double ScrollStepFactor => 1.2;
+        /// <summary>
+        /// Fraction of the transcript viewport moved per scroll step. Kept below one viewport so
+        /// a virtualised page never unmounts a turn before it is read.
+        /// </summary>
+        protected virtual double ScrollStepFactor => 0.65;
+
+        /// <summary>Provider loading indicators; while one is visible the transcript is not settled.</summary>
+        protected virtual string LoadingSelector => string.Empty;
 
         /// <summary>Expression evaluated in the page to read the conversation title.</summary>
         protected virtual string TitleExpression => "document.title";
@@ -134,10 +136,16 @@ namespace ChatGptToPdf.API.Services.Extraction
                     // The first turns render asynchronously after the container appears.
                     await page.WaitForTimeoutAsync(900);
 
-                    var collected = await CollectConversationAsync(page, cancellationToken);
-                    var messages = collected.Messages;
-                    var rounds = collected.Rounds;
-                    var turnCount = collected.Turns;
+                    var driver = new PlaywrightTranscriptDriver(page, CollectBody, _logger, ProviderName);
+                    var collection = await _collector.CollectAsync(
+                        driver,
+                        string.Join(",", ContainerSelectors),
+                        ScrollStepFactor,
+                        ProviderName,
+                        LoadingSelector,
+                        cancellationToken);
+
+                    var messages = BuildMessages(collection.Turns);
 
                     if (messages.Count == 0)
                     {
@@ -149,15 +157,26 @@ namespace ChatGptToPdf.API.Services.Extraction
                     }
 
                     var title = await ReadTitleAsync(page);
+                    var diagnostics = collection.Diagnostics;
 
                     _logger.LogInformation(
-                        "[{Provider}] Extraction finished in {Elapsed} ms: {Messages} messages from {Turns} rendered turns, {Rounds} scroll rounds, title: {Title}",
+                        "[{Provider}] Extraction finished in {Elapsed} ms: {Messages} messages, complete={Complete}, {Rounds} scroll rounds, {Rendered} rendered turns, title: {Title}",
                         ProviderName,
                         stopwatch.ElapsedMilliseconds,
                         messages.Count,
-                        turnCount,
-                        rounds,
+                        diagnostics.Complete,
+                        collection.Rounds,
+                        collection.RenderedTurns,
                         title ?? "(none)");
+
+                    if (!diagnostics.Complete)
+                    {
+                        _logger.LogWarning(
+                            "[{Provider}] Extraction is incomplete for {Url}: {Reason}",
+                            ProviderName,
+                            finalUrl,
+                            diagnostics.IncompleteReason ?? "the transcript boundary could not be verified");
+                    }
 
                     return new ProviderExtractionResult(
                         Provider,
@@ -165,9 +184,12 @@ namespace ChatGptToPdf.API.Services.Extraction
                         messages,
                         url,
                         finalUrl,
-                        turnCount,
-                        rounds,
-                        container);
+                        collection.RenderedTurns,
+                        collection.Rounds,
+                        string.Join(",", ContainerSelectors),
+                        diagnostics.Complete,
+                        diagnostics.IncompleteReason,
+                        diagnostics);
                 }
                 finally
                 {
@@ -221,71 +243,12 @@ namespace ChatGptToPdf.API.Services.Extraction
             }
         }
 
-        /// <summary>
-        /// Scrolls the transcript from top to bottom while collecting messages. Every step
-        /// merges by DOM identity, which keeps the true conversation order and makes the
-        /// collection independent of how many turns the page keeps mounted.
-        /// </summary>
-        private async Task<CollectedConversation> CollectConversationAsync(
-            IPage page,
-            CancellationToken cancellationToken)
+        private static List<ChatMessage> BuildMessages(IReadOnlyList<TranscriptTurn> turns)
         {
-            var ordered = new List<string>();
-            var collected = new Dictionary<string, CollectedTurn>(StringComparer.Ordinal);
+            var messages = new List<ChatMessage>(turns.Count);
 
-            await PrepareScrollHostAsync(page);
-            await page.WaitForTimeoutAsync(600);
-
-            var rounds = 0;
-            var turnCount = 0;
-            var stableRounds = 0;
-            var deadline = Environment.TickCount64 + ScrollBudgetMs;
-
-            while (rounds < MaxScrollRounds)
+            foreach (var turn in turns)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                rounds++;
-
-                var turns = await CollectAsync(page);
-                turnCount = Math.Max(turnCount, turns.Count);
-                var added = Merge(turns, collected, ordered);
-                if (added > 0)
-                {
-                    stableRounds = 0;
-                }
-                else
-                {
-                    stableRounds++;
-                }
-
-                var atBottom = await ScrollStepAsync(page);
-                if (atBottom && stableRounds >= 2)
-                {
-                    break;
-                }
-
-                if (Environment.TickCount64 > deadline)
-                {
-                    _logger.LogWarning(
-                        "[{Provider}] Stopped scrolling at the {Seconds}s budget with {Messages} messages collected; the page may still hold unrendered turns",
-                        ProviderName,
-                        ScrollBudgetMs / 1000,
-                        collected.Count);
-                    break;
-                }
-
-                await page.WaitForTimeoutAsync(added > 0 ? 140 : 260);
-            }
-
-            // A final read catches turns that finished rendering at the bottom.
-            var finalTurns = await CollectAsync(page);
-            turnCount = Math.Max(turnCount, finalTurns.Count);
-            Merge(finalTurns, collected, ordered);
-
-            var messages = new List<ChatMessage>(ordered.Count);
-            foreach (var key in ordered)
-            {
-                var turn = collected[key];
                 var sender = turn.Role switch
                 {
                     "user" or "human" => SenderType.User,
@@ -313,104 +276,7 @@ namespace ChatGptToPdf.API.Services.Extraction
                 });
             }
 
-            _logger.LogInformation(
-                "[{Provider}] Collected {Messages} messages in {Rounds} scroll rounds ({UniqueTurns} unique turns seen)",
-                ProviderName,
-                messages.Count,
-                rounds,
-                collected.Count);
-
-            return new CollectedConversation(messages, rounds, turnCount);
-        }
-
-        private static int Merge(
-            List<CollectedTurn> turns,
-            Dictionary<string, CollectedTurn> collected,
-            List<string> ordered)
-        {
-            var added = 0;
-            foreach (var turn in turns)
-            {
-                if (string.IsNullOrWhiteSpace(turn.Content))
-                {
-                    continue;
-                }
-
-                if (!collected.TryGetValue(turn.Key, out var existing))
-                {
-                    collected[turn.Key] = turn;
-                    ordered.Add(turn.Key);
-                    added++;
-                    continue;
-                }
-
-                // A message can grow while it streams or re-renders at a different width; the
-                // longer capture is the complete one.
-                if (turn.Content.Length > existing.Content.Length)
-                {
-                    collected[turn.Key] = turn;
-                }
-            }
-
-            return added;
-        }
-
-        private async Task<List<CollectedTurn>> CollectAsync(IPage page)
-        {
-            var turns = new List<CollectedTurn>();
-            _collectScript ??= "() => {\n" + DomMarkdownScript.Helpers + "\n" + CollectBody + "\n}";
-
-            string? json;
-            try
-            {
-                json = await page.EvaluateAsync<string>(_collectScript);
-            }
-            catch (PlaywrightException ex)
-            {
-                _logger.LogDebug(ex, "[{Provider}] A transcript read failed while scrolling", ProviderName);
-                return turns;
-            }
-
-            if (string.IsNullOrWhiteSpace(json))
-            {
-                return turns;
-            }
-
-            try
-            {
-                using var document = JsonDocument.Parse(json);
-                foreach (var element in document.RootElement.EnumerateArray())
-                {
-                    var key = element.TryGetProperty("key", out var keyElement) ? keyElement.GetString() : null;
-                    var role = element.TryGetProperty("role", out var roleElement) ? roleElement.GetString() : null;
-                    var content = element.TryGetProperty("content", out var contentElement) ? contentElement.GetString() : null;
-
-                    if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(content))
-                    {
-                        continue;
-                    }
-
-                    DateTime? timestamp = null;
-                    if (element.TryGetProperty("timestamp", out var timeElement) &&
-                        timeElement.ValueKind == JsonValueKind.String &&
-                        DateTime.TryParse(
-                            timeElement.GetString(),
-                            CultureInfo.InvariantCulture,
-                            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                            out var parsed))
-                    {
-                        timestamp = parsed;
-                    }
-
-                    turns.Add(new CollectedTurn(key!, role!.ToLowerInvariant(), content!, timestamp));
-                }
-            }
-            catch (JsonException ex)
-            {
-                _logger.LogWarning(ex, "[{Provider}] The transcript read returned unreadable data", ProviderName);
-            }
-
-            return turns;
+            return messages;
         }
 
         private async Task<string?> WaitForTranscriptAsync(IPage page, CancellationToken cancellationToken)
@@ -443,96 +309,6 @@ namespace ChatGptToPdf.API.Services.Extraction
             }
 
             return null;
-        }
-
-        /// <summary>
-        /// Finds the element that actually scrolls the transcript (some products scroll an
-        /// inner pane, others the document), stores it on window.__cfHost and rewinds to the
-        /// top so collection starts at the first message.
-        /// </summary>
-        private async Task PrepareScrollHostAsync(IPage page)
-        {
-            var selector = string.Join(",", ContainerSelectors);
-
-            try
-            {
-                var json = await page.EvaluateAsync<string>(
-                    """
-                    (selector) => {
-                      const scrollable = (el) => {
-                        if (!el) return false;
-                        const style = getComputedStyle(el);
-                        return /(auto|scroll)/.test(style.overflowY) && el.scrollHeight - el.clientHeight > 200;
-                      };
-
-                      const first = document.querySelector(selector);
-                      let host = null;
-                      let node = first ? first.parentElement : null;
-                      while (node && node !== document.body && node !== document.documentElement) {
-                        if (scrollable(node)) { host = node; break; }
-                        node = node.parentElement;
-                      }
-
-                      if (!host) {
-                        let best = null;
-                        for (const el of Array.from(document.querySelectorAll('div,main,section'))) {
-                          if (scrollable(el) && (!best || el.scrollHeight > best.scrollHeight)) best = el;
-                        }
-                        const se = document.scrollingElement || document.documentElement;
-                        host = best && se && best.scrollHeight > se.scrollHeight + 200 ? best : se;
-                      }
-
-                      window.__cfHost = host;
-                      if (host) host.scrollTop = 0;
-                      window.scrollTo(0, 0);
-
-                      return JSON.stringify({ height: host ? host.scrollHeight : 0, viewport: host ? host.clientHeight : 0 });
-                    }
-                    """,
-                    selector);
-
-                _logger.LogInformation(
-                    "[{Provider}] Transcript scroll host resolved: {State}",
-                    ProviderName,
-                    json);
-            }
-            catch (PlaywrightException ex)
-            {
-                _logger.LogDebug(ex, "[{Provider}] Could not resolve the transcript scroll host", ProviderName);
-            }
-        }
-
-        /// <summary>
-        /// Moves the transcript one step down and reports whether the end is reached.
-        /// </summary>
-        private async Task<bool> ScrollStepAsync(IPage page)
-        {
-            try
-            {
-                var json = await page.EvaluateAsync<string>(
-                    """
-                    (factor) => {
-                      let host = window.__cfHost;
-                      if (!host || !document.contains(host)) {
-                        host = document.scrollingElement || document.documentElement;
-                      }
-                      if (!host) return 'true';
-
-                      const step = Math.max(320, host.clientHeight * factor);
-                      host.scrollTop = Math.min(host.scrollHeight, host.scrollTop + step);
-                      const bottom = host.scrollTop + host.clientHeight >= host.scrollHeight - 8;
-                      return bottom ? 'true' : 'false';
-                    }
-                    """,
-                    ScrollStepFactor);
-
-                return string.Equals(json, "true", StringComparison.OrdinalIgnoreCase);
-            }
-            catch (PlaywrightException ex)
-            {
-                _logger.LogDebug(ex, "[{Provider}] A scroll step failed", ProviderName);
-                return false;
-            }
         }
 
         private async Task DismissConsentAsync(IPage page)
@@ -581,9 +357,5 @@ namespace ChatGptToPdf.API.Services.Extraction
         {
             return Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : null;
         }
-
-        private sealed record CollectedTurn(string Key, string Role, string Content, DateTime? Timestamp);
-
-        private sealed record CollectedConversation(List<ChatMessage> Messages, int Rounds, int Turns);
     }
 }

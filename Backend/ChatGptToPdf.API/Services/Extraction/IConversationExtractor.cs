@@ -9,6 +9,10 @@ namespace ChatGptToPdf.API.Services.Extraction
     /// Result of one provider extraction pass. <see cref="Messages"/> already holds the
     /// provider's Markdown, but the caller still runs the shared cleaner/validator before
     /// accepting it.
+    ///
+    /// <see cref="Complete"/> is the extraction's own statement that the whole transcript was
+    /// read: the beginning and the end were reached, the page stopped loading and a second
+    /// traversal found nothing new. A result that is not complete must not be exported.
     /// </summary>
     public sealed record ProviderExtractionResult(
         ConversationProvider Provider,
@@ -18,7 +22,10 @@ namespace ChatGptToPdf.API.Services.Extraction
         string FinalUrl,
         int TurnCount,
         int ScrollRounds,
-        string ContainerSelector);
+        string ContainerSelector,
+        bool Complete = true,
+        string? IncompleteReason = null,
+        ExtractionDiagnostics? Diagnostics = null);
 
     /// <summary>
     /// One chat provider's share-page reader. Implementations own their navigation, waiting
@@ -36,7 +43,7 @@ namespace ChatGptToPdf.API.Services.Extraction
 
         /// <summary>
         /// Renders the shared conversation in Chromium and returns its messages, or null when
-        /// the page did not expose a readable, complete conversation.
+        /// the page did not expose a readable conversation.
         /// </summary>
         Task<ProviderExtractionResult?> TryExtractAsync(string url, CancellationToken cancellationToken);
     }
