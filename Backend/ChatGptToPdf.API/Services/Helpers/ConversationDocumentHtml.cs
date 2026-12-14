@@ -39,7 +39,8 @@ namespace ChatGptToPdf.API.Services.Helpers
             Action<string>? logWarning,
             string? sharedUrl = null,
             DateTime? exportedAt = null,
-            IReadOnlyDictionary<string, MermaidRenderResult>? mermaidDiagrams = null)
+            IReadOnlyDictionary<string, MermaidRenderResult>? mermaidDiagrams = null,
+            IReadOnlyDictionary<int, int>? outlinePageNumbers = null)
         {
             var isGemini = provider.Contains("Gemini", StringComparison.OrdinalIgnoreCase);
             var isGrok = provider.Contains("Grok", StringComparison.OrdinalIgnoreCase);
@@ -130,7 +131,8 @@ namespace ChatGptToPdf.API.Services.Helpers
             builder.Append("</div>");
 
             // ---------------------------------------------------------- conversation outline
-            builder.Append(BuildOutlineHtml(messages, accent, accentDark, textMuted, borderLight, borderSubtle));
+            builder.Append(BuildOutlineHtml(
+                messages, accent, accentDark, textMuted, borderLight, borderSubtle, outlinePageNumbers));
 
             // ---------------------------------------------------------- messages
             builder.Append(ConversationHtmlRenderer.RenderMessagesArea(
@@ -172,7 +174,8 @@ namespace ChatGptToPdf.API.Services.Helpers
             string accentDark,
             string textMuted,
             string borderLight,
-            string borderSubtle)
+            string borderSubtle,
+            IReadOnlyDictionary<int, int>? outlinePageNumbers)
         {
             var entries = new List<(int Number, int Anchor, string Title)>();
             var questionNumber = 0;
@@ -210,6 +213,18 @@ namespace ChatGptToPdf.API.Services.Helpers
                 builder.Append("<a class=\"cf-outline-entry\" href=\"#question-").Append(entry.Anchor).Append("\">");
                 builder.Append("<span class=\"cf-outline-num\">").Append(entry.Number).Append("</span>");
                 builder.Append("<span class=\"cf-outline-label\">").Append(Escape(entry.Title)).Append("</span>");
+                // The page slot is always emitted with a fixed width, even when the page is not
+                // known yet: the first print pass reserves exactly the space the numbered pass
+                // fills in, so adding the numbers cannot move any content to another page.
+                builder.Append("<span class=\"cf-outline-page\">");
+                if (outlinePageNumbers != null
+                    && outlinePageNumbers.TryGetValue(entry.Anchor, out var pageNumber)
+                    && pageNumber > 0)
+                {
+                    builder.Append(pageNumber);
+                }
+
+                builder.Append("</span>");
                 builder.Append("</a>");
             }
 
@@ -343,6 +358,13 @@ img {{ max-width: 100%; }}
   display: flex; align-items: center; justify-content: center;
 }}
 .cf-outline-label {{ flex: 1 1 auto; line-height: 1.3; }}
+/* Fixed-width page slot: the width is reserved on every row, numbered or not, so the
+   numbering pass cannot change the row geometry and therefore cannot repaginate. */
+.cf-outline-page {{
+  flex: 0 0 30pt; width: 30pt; text-align: right;
+  font-size: 8pt; font-weight: 700; color: {textMuted};
+  font-variant-numeric: tabular-nums;
+}}
 
 /* ---------- recurring page frame: every printed page gets a defined border ----------
    position:fixed repeats on each printed page in Chromium; inset 0 ties the frame
@@ -846,6 +868,12 @@ html, body {{ font-size: 10pt; line-height: 1.6; color: {body}; }}
   color: {accentDark}; font-family: {display}; font-size: 7.5pt; font-weight: 700;
 }}
 .cf-outline-label {{ line-height: 1.35; }}
+.cf-outline-page {{
+  flex: 0 0 30pt; width: 30pt; text-align: right;
+  font-family: {mono}; font-size: 6.9pt; font-weight: 700;
+  letter-spacing: 0.6pt; color: {muted};
+  font-variant-numeric: tabular-nums;
+}}
 
 /* ---------- message cards: no surrounding border, tint only ---------- */
 .cf-msg {{

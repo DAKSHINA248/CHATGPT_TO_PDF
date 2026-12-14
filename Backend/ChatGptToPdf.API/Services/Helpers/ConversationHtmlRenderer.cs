@@ -128,10 +128,11 @@ namespace ChatGptToPdf.API.Services.Helpers
             Action<string>? logWarning,
             string? sharedUrl = null,
             DateTime? exportedAt = null,
-            IReadOnlyDictionary<string, MermaidRenderResult>? mermaidDiagrams = null)
+            IReadOnlyDictionary<string, MermaidRenderResult>? mermaidDiagrams = null,
+            IReadOnlyDictionary<int, int>? outlinePageNumbers = null)
         {
             return RenderDocumentWithDiagnostics(
-                title, provider, messages, theme, images, logWarning, sharedUrl, exportedAt, mermaidDiagrams).Html;
+                title, provider, messages, theme, images, logWarning, sharedUrl, exportedAt, mermaidDiagrams, outlinePageNumbers).Html;
         }
 
         /// <summary>
@@ -148,12 +149,13 @@ namespace ChatGptToPdf.API.Services.Helpers
             Action<string>? logWarning,
             string? sharedUrl = null,
             DateTime? exportedAt = null,
-            IReadOnlyDictionary<string, MermaidRenderResult>? mermaidDiagrams = null)
+            IReadOnlyDictionary<string, MermaidRenderResult>? mermaidDiagrams = null,
+            IReadOnlyDictionary<int, int>? outlinePageNumbers = null)
         {
             var discovered = CountImageReferenceOccurrences(messages);
 
             var (html, mermaidDiagnostics) = ConversationDocumentHtml.BuildHtml(
-                title, provider, messages, theme, images, logWarning, sharedUrl, exportedAt, mermaidDiagrams);
+                title, provider, messages, theme, images, logWarning, sharedUrl, exportedAt, mermaidDiagrams, outlinePageNumbers);
 
             // The fallback counters live in the produced markup, so callers do not need the
             // render context instance to summarize the export.

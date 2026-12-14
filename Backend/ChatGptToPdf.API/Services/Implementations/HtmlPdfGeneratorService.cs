@@ -124,16 +124,25 @@ namespace ChatGptToPdf.API.Services.Implementations
             // labelled source, so an invalid diagram cannot fail the export.
             var mermaidDiagrams = await RenderMermaidDiagramsAsync(messages);
 
-            var (html, _, mermaidDiagnostics) = ConversationHtmlRenderer.RenderDocumentWithDiagnostics(
-                pdfName,
-                provider,
-                messages,
-                theme,
-                images,
-                warning => _logger.LogWarning("{ImageIssue}", warning),
-                sharedUrl,
-                exportedAt,
-                mermaidDiagrams);
+            (string Html, MermaidDiagnostics Mermaid) RenderDocument(
+                IReadOnlyDictionary<int, int>? outlinePageNumbers)
+            {
+                var rendered = ConversationHtmlRenderer.RenderDocumentWithDiagnostics(
+                    pdfName,
+                    provider,
+                    messages,
+                    theme,
+                    images,
+                    warning => _logger.LogWarning("{ImageIssue}", warning),
+                    sharedUrl,
+                    exportedAt,
+                    mermaidDiagrams,
+                    outlinePageNumbers);
+
+                return (rendered.Html, rendered.MermaidDiagnostics);
+            }
+
+            var (html, mermaidDiagnostics) = RenderDocument(null);
 
             if (mermaidDiagnostics.Detected > 0)
             {
@@ -148,6 +157,30 @@ namespace ChatGptToPdf.API.Services.Implementations
             }
 
             var pdfBytes = await RenderWithChromiumAsync(html, provider);
+
+            // Outline page numbers. Chromium resolves every in-document link while it
+            // paginates and records the page it lands on, so the page of each outline row is
+            // read back from the printed document. The outline reserves the numbers' space in
+            // the first pass, so filling them in cannot move content to another page.
+            var outlineRows = messages.Count(message => message.SenderType == SenderType.User);
+            if (outlineRows > 0 && html.Contains("cf-outline-page", StringComparison.Ordinal))
+            {
+                var anchorPages = PdfAnchorPageIndexer.FindAnchorPages(pdfBytes);
+                if (anchorPages.Count == 0)
+                {
+                    _logger.LogWarning(
+                        "Outline page numbers skipped: the printed document carries no readable outline destinations");
+                }
+                else
+                {
+                    var (numberedHtml, _) = RenderDocument(anchorPages);
+                    pdfBytes = await RenderWithChromiumAsync(numberedHtml, provider);
+                    _logger.LogInformation(
+                        "Outline page numbers added for {Numbered} of {Questions} questions",
+                        anchorPages.Count,
+                        outlineRows);
+                }
+            }
 
             _logger.LogInformation(
                 "PDF generation completed: {Size} bytes, {PageCount} pages, exported at {ExportedAt}",
